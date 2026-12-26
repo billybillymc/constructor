@@ -13,6 +13,9 @@ dependencies = [
     "matplotlib>=3.8",
 ]
 
+[project.optional-dependencies]
+judge = ["anthropic>=1.0"]
+
 [dependency-groups]
 dev = ["pytest>=8.0"]
 
