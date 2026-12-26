@@ -119,6 +119,13 @@ def main(argv: list[str] | None = None) -> int:
     cfg = load_config(args.config)
 
     records = load_corpus(Path(cfg.scrape.corpus_path))
+    for extra in cfg.scrape.extra_corpus_paths:
+        extra_records = load_corpus(Path(extra))
+        print(f"extra corpus {extra}: {len(extra_records):,} works")
+        records += extra_records
+    ids = [r["work_id"] for r in records]
+    if len(ids) != len(set(ids)):
+        raise SystemExit("duplicate work_ids across corpus files; aborting")
     assignment = split_works(records, cfg)
     manifest = write_manifest(records, assignment, cfg)
     print("split sizes (chars):", json.dumps(manifest["actual_char_fracs"], indent=0))

@@ -27,6 +27,27 @@ class ScrapeConfig:
     discover: bool = False
     site_indexes: dict[str, str] = field(default_factory=dict)  # register -> page
     discover_exclude: list[str] = field(default_factory=list)   # href prefixes to skip
+    # Additional corpus JSONL files (same record schema) that `prepare`
+    # concatenates with corpus_path, e.g. the Vicipaedia extraction.
+    extra_corpus_paths: list[str] = field(default_factory=list)
+
+
+@dataclass
+class VicipaediaConfig:
+    """Vicipaedia (Latin Wikipedia) ingestion from the Wikimedia Cirrus
+    search dumps, which carry pre-extracted plain text per article."""
+
+    index_url: str = "https://dumps.wikimedia.org/other/cirrus_search_index/"
+    dump_url: str = ""  # explicit dump-file URL; empty = resolve latest from index_url
+    user_agent: str = "LatinCorpusResearchBot/0.1 (personal linguistics research)"
+    cache_dir: str = "data/raw_vicipaedia"
+    out_path: str = "data/corpus/vicipaedia.jsonl"
+    min_text_chars: int = 300
+    # Skip articles Vicipaedia itself grades as bad Latin ("Latinitas -2"
+    # through "-7"); positively graded, dubious and ungraded pages stay.
+    exclude_latinitas_negative: bool = True
+    exclude_title_patterns: list[str] = field(default_factory=lambda: ["(discretiva)"])
+    max_articles: int = 0  # 0 = no cap
 
 
 @dataclass
@@ -66,6 +87,7 @@ class Config:
     normalize: NormalizeConfig = field(default_factory=NormalizeConfig)
     split: SplitConfig = field(default_factory=SplitConfig)
     tokenizer: TokenizerConfig = field(default_factory=TokenizerConfig)
+    vicipaedia: VicipaediaConfig = field(default_factory=VicipaediaConfig)
     source_path: str = ""  # where this config was loaded from
 
 
@@ -86,6 +108,7 @@ def load_config(path: str | Path = "configs/default.toml") -> Config:
         normalize=_build(NormalizeConfig, raw.get("normalize", {})),
         split=_build(SplitConfig, raw.get("split", {})),
         tokenizer=_build(TokenizerConfig, raw.get("tokenizer", {})),
+        vicipaedia=_build(VicipaediaConfig, raw.get("vicipaedia", {})),
         source_path=str(path),
     )
     total = cfg.split.train_frac + cfg.split.val_frac + cfg.split.test_frac
