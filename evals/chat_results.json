@@ -1,0 +1,69 @@
+[
+ {
+  "checkpoint": "runs\\07_chat_sft_scaled\\sft_v1\\ckpt_best.pt",
+  "experiment": "07_chat_sft_scaled",
+  "run": "sft_v1",
+  "sampling": {
+   "tokens": 120,
+   "temperature": 0.6,
+   "top_k": 50,
+   "seed": 1457
+  },
+  "keyword": {
+   "overall": 0.2542372881355932,
+   "n_scored": 59,
+   "reject_hits": 0,
+   "by_category": {
+    "arithmetic": 0.6,
+    "composition": 0.0,
+    "definition": 0.0,
+    "fact_geo": 0.0,
+    "fact_myth": 0.16666666666666666,
+    "fact_person": 0.0,
+    "grammar_decl": 0.5,
+    "grammar_explain": 0.25,
+    "greeting": 0.6,
+    "honesty": 0.2,
+    "identity": 0.5,
+    "proverb": 0.3333333333333333
+   }
+  },
+  "judge": null,
+  "judge_model": null
+ },
+ {
+  "checkpoint": "runs\\07_chat_sft_scaled\\sft_v1\\ckpt_best.pt",
+  "experiment": "07_chat_sft_scaled",
+  "run": "sft_v1",
+  "sampling": {
+   "tokens": 120,
+   "temperature": 0.6,
+   "top_k": 50,
+   "top_p": 0.95,
+   "rep_penalty": 1.1,
+   "best_of": 1,
+   "seed": 1457
+  },
+  "keyword": {
+   "overall": 0.2711864406779661,
+   "n_scored": 59,
+   "reject_hits": 2,
+   "by_category": {
+    "arithmetic": 0.6,
+    "composition": 0.0,
+    "definition": 0.0,
+    "fact_geo": 0.0,
+    "fact_myth": 0.0,
+    "fact_person": 0.2727272727272727,
+    "grammar_decl": 0.6666666666666666,
+    "grammar_explain": 0.25,
+    "greeting": 0.6,
+    "honesty": 0.0,
+    "identity": 0.25,
+    "proverb": 0.3333333333333333
+   }
+  },
+  "judge": null,
+  "judge_model": null
+ }
+]
