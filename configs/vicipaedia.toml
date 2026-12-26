@@ -1,0 +1,44 @@
+# Expanded-corpus pipeline config: The Latin Library scrape PLUS Vicipaedia
+# (Latin Wikipedia). Everything lands in data/processed_vici so the original
+# data/processed stays untouched — perplexities are only comparable within
+# one prepared dataset, and experiments 01-08 all use the original.
+#
+#   uv run vicipaedia --config configs/vicipaedia.toml   # download + extract
+#   uv run prepare --config configs/vicipaedia.toml      # split + tokenize + encode
+
+[scrape]
+corpus_path = "data/corpus/works.jsonl"
+extra_corpus_paths = ["data/corpus/vicipaedia.jsonl"]
+
+[vicipaedia]
+index_url = "https://dumps.wikimedia.org/other/cirrus_search_index/"
+cache_dir = "data/raw_vicipaedia"
+out_path = "data/corpus/vicipaedia.jsonl"
+min_text_chars = 300
+exclude_latinitas_negative = true
+exclude_title_patterns = ["(discretiva)"]
+max_articles = 0
+
+[normalize]
+# Identical to configs/default.toml: the two corpora must be normalized the
+# same way to share a tokenizer.
+unicode_form = "NFC"
+strip_macrons = true
+lowercase = false
+fold_uv = false
+fold_ij = false
+collapse_whitespace = true
+
+[split]
+seed = 1457
+train_frac = 0.90
+val_frac = 0.05
+test_frac = 0.05
+big_work_frac = 0.02
+manifest_path = "data/processed_vici/split_manifest.json"
+
+[tokenizer]
+kind = "bpe"
+vocab_size = 16000
+out_dir = "data/processed_vici"
+eot_token = "<|endoftext|>"

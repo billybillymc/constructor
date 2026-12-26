@@ -60,6 +60,17 @@ the source) is configurable per `[normalize]`.
 Output: `data/corpus/works.jsonl` (one record per work) and
 `data/corpus/stats.txt`.
 
+### 1b. Vicipaedia (optional): `uv run vicipaedia --config configs/vicipaedia.toml`
+
+Downloads the Wikimedia Cirrus dump of Latin Wikipedia (pre-extracted plain
+text, no wikitext parsing), filters it (min length, disambiguation pages,
+articles Vicipaedia itself grades as bad Latin), normalizes it with the same
+`[normalize]` config, and writes `data/corpus/vicipaedia.jsonl` — ~100k
+articles of entity-dense factual prose, the register the scraped literary
+corpus lacks. `prepare --config configs/vicipaedia.toml` then builds the
+expanded dataset into `data/processed_vici/` (~54M train tokens vs 15.6M),
+leaving `data/processed/` untouched so experiments 01-08 stay comparable.
+
 ### 2. Data: `uv run prepare`
 
 Splits by whole work (~90/5/5, seeded; giant works forced into train),
