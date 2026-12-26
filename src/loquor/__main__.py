@@ -67,39 +67,117 @@ def load_model(ckpt_path: Path, device: str):
     return model, ckpt["experiment"]
 
 
-def generate_ids(model, ids: list[int], device: str,
-                 tokens: int, temperature: float, top_k: int) -> list[int]:
+def filter_top_k(logits: torch.Tensor, top_k: int | None) -> torch.Tensor:
+    if top_k is None or top_k >= logits.size(-1):
+        return logits
+    v, _ = torch.topk(logits, top_k)
+    return logits.masked_fill(logits < v[..., [-1]], -float("inf"))
+
+
+def filter_top_p(logits: torch.Tensor, top_p: float) -> torch.Tensor:
+    """Nucleus filtering: keep the smallest prefix of the sorted distribution
+    whose cumulative probability reaches top_p (always at least one token)."""
+    if top_p >= 1.0:
+        return logits
+    sorted_logits, sorted_idx = torch.sort(logits, descending=True)
+    cum = torch.softmax(sorted_logits, dim=-1).cumsum(dim=-1)
+    drop_sorted = cum > top_p
+    drop_sorted[..., 1:] = drop_sorted[..., :-1].clone()  # shift: keep first over-threshold token
+    drop_sorted[..., 0] = False
+    drop = drop_sorted.scatter(-1, sorted_idx, drop_sorted)
+    return logits.masked_fill(drop, -float("inf"))
+
+
+def apply_repetition_penalty(logits: torch.Tensor, seen: set[int],
+                             penalty: float) -> torch.Tensor:
+    """CTRL-style: already-emitted tokens get their logit divided by the
+    penalty when positive, multiplied when negative."""
+    if penalty == 1.0 or not seen:
+        return logits
+    idx = torch.tensor(sorted(seen), dtype=torch.long, device=logits.device)
+    vals = logits[..., idx]
+    logits[..., idx] = torch.where(vals > 0, vals / penalty, vals * penalty)
+    return logits
+
+
+@torch.no_grad()
+def sample_ids(model, ids: list[int], device: str, tokens: int,
+               temperature: float, top_k: int, top_p: float = 1.0,
+               rep_penalty: float = 1.0, stop_id: int | None = None,
+               ) -> tuple[list[int], float]:
+    """Autoregressive sampling with top-k, nucleus and repetition penalty.
+    Returns (generated ids, mean model log-probability of those tokens) —
+    the score is from the unfiltered distribution, for best-of reranking.
+    Stops after emitting stop_id (which is included in the output)."""
     ids = ids[-(model.cfg.block_size - tokens):]
     idx = torch.tensor([ids], dtype=torch.long, device=device)
-    out = model.generate(idx, max_new_tokens=tokens,
-                         temperature=temperature, top_k=top_k)
-    return out[0, len(ids):].tolist()
+    generated: list[int] = []
+    seen = set()
+    logprob_sum = 0.0
+    for _ in range(tokens):
+        logits, _ = model(idx[:, -model.cfg.block_size:])
+        raw = logits[0, -1, :].float()
+        filtered = raw.clone()
+        filtered = apply_repetition_penalty(filtered, seen, rep_penalty)
+        filtered = filtered / max(temperature, 1e-6)
+        filtered = filter_top_k(filtered, top_k)
+        filtered = filter_top_p(filtered, top_p)
+        probs = torch.softmax(filtered, dim=-1)
+        next_id = int(torch.multinomial(probs, num_samples=1).item())
+        logprob_sum += torch.log_softmax(raw, dim=-1)[next_id].item()
+        generated.append(next_id)
+        seen.add(next_id)
+        idx = torch.cat([idx, torch.tensor([[next_id]], device=device)], dim=1)
+        if stop_id is not None and next_id == stop_id:
+            break
+    mean_lp = logprob_sum / max(1, len(generated))
+    return generated, mean_lp
+
+
+def generate_ids(model, ids: list[int], device: str, tokens: int,
+                 temperature: float, top_k: int, top_p: float = 1.0,
+                 rep_penalty: float = 1.0, stop_id: int | None = None) -> list[int]:
+    generated, _ = sample_ids(model, ids, device, tokens, temperature, top_k,
+                              top_p, rep_penalty, stop_id)
+    return generated
 
 
 def complete(model, tokenizer, prompt: str, device: str,
-             tokens: int, temperature: float, top_k: int) -> str:
+             tokens: int, temperature: float, top_k: int,
+             top_p: float = 1.0, rep_penalty: float = 1.0) -> str:
     ids = [tokenizer.eot_id] + tokenizer.encode(prompt)
-    generated = generate_ids(model, ids, device, tokens, temperature, top_k)
+    generated = generate_ids(model, ids, device, tokens, temperature, top_k,
+                             top_p, rep_penalty)
     return tokenizer.decode(generated).replace(tokenizer.eot_token, "").strip()
 
 
 def chat_complete(model, tokenizer, history: list[tuple[str, str]], prompt: str,
-                  device: str, tokens: int, temperature: float, top_k: int) -> str:
+                  device: str, tokens: int, temperature: float, top_k: int,
+                  top_p: float = 1.0, rep_penalty: float = 1.0,
+                  best_of: int = 1) -> str:
     text = "".join(f"{USER_TOK}{u}{ASSISTANT_TOK}{a}{tokenizer.eot_token}"
                    for u, a in history)
     text += f"{USER_TOK}{prompt}{ASSISTANT_TOK}"
-    generated = generate_ids(model, tokenizer.encode(text), device,
-                             tokens, temperature, top_k)
-    if tokenizer.eot_id in generated:
-        generated = generated[:generated.index(tokenizer.eot_id)]
-    return tokenizer.decode(generated).strip()
+    prompt_ids = tokenizer.encode(text)
+    best_answer, best_score = "", -float("inf")
+    for _ in range(max(1, best_of)):
+        generated, score = sample_ids(model, prompt_ids, device, tokens,
+                                      temperature, top_k, top_p, rep_penalty,
+                                      stop_id=tokenizer.eot_id)
+        if tokenizer.eot_id in generated:
+            generated = generated[:generated.index(tokenizer.eot_id)]
+        if score > best_score:
+            best_answer, best_score = tokenizer.decode(generated).strip(), score
+    return best_answer
 
 
 def fewshot_complete(model, tokenizer, prompt: str, device: str,
-                     tokens: int, temperature: float, top_k: int) -> str:
+                     tokens: int, temperature: float, top_k: int,
+                     top_p: float = 1.0, rep_penalty: float = 1.0) -> str:
     text = FEWSHOT_PREFIX + f"Interrogatio: {prompt}\nResponsum:"
     generated = generate_ids(model, [tokenizer.eot_id] + tokenizer.encode(text),
-                             device, tokens, temperature, top_k)
+                             device, tokens, temperature, top_k,
+                             top_p, rep_penalty, stop_id=tokenizer.eot_id)
     if tokenizer.eot_id in generated:
         generated = generated[:generated.index(tokenizer.eot_id)]
     answer = tokenizer.decode(generated)
@@ -120,6 +198,12 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--temperature", type=float, default=None,
                     help="sampling temperature (default: 0.6 chat, 0.8 completion)")
     ap.add_argument("--top-k", type=int, default=50)
+    ap.add_argument("--top-p", type=float, default=None,
+                    help="nucleus sampling (default: 0.95 chat, 1.0 completion)")
+    ap.add_argument("--rep-penalty", type=float, default=None,
+                    help="repetition penalty (default: 1.1 chat, 1.0 completion)")
+    ap.add_argument("--best-of", type=int, default=1,
+                    help="chat only: sample N answers, keep the most likely")
     ap.add_argument("--seed", type=int, default=None,
                     help="RNG seed for reproducible sampling (default: random)")
     ap.add_argument("--fewshot", action="store_true",
@@ -145,6 +229,10 @@ def main(argv: list[str] | None = None) -> int:
     chat = experiment in CHAT_EXPERIMENTS
     if args.temperature is None:
         args.temperature = 0.6 if chat else 0.8
+    if args.top_p is None:
+        args.top_p = 0.95 if chat else 1.0
+    if args.rep_penalty is None:
+        args.rep_penalty = 1.1 if chat else 1.0
     data_dir = args.data_dir or (CHAT_DATA_DIR if chat else Path("data/processed"))
     tokenizer = load_tokenizer(data_dir)
     if model.cfg.vocab_size != tokenizer.vocab_size:
@@ -157,14 +245,17 @@ def main(argv: list[str] | None = None) -> int:
     def respond(prompt: str) -> None:
         if chat:
             answer = chat_complete(model, tokenizer, history, prompt, device,
-                                   args.tokens, args.temperature, args.top_k)
+                                   args.tokens, args.temperature, args.top_k,
+                                   args.top_p, args.rep_penalty, args.best_of)
             history.append((prompt, answer))
         elif args.fewshot:
             answer = fewshot_complete(model, tokenizer, prompt, device,
-                                      args.tokens, args.temperature, args.top_k)
+                                      args.tokens, args.temperature, args.top_k,
+                                      args.top_p, args.rep_penalty)
         else:
             answer = complete(model, tokenizer, prompt, device,
-                              args.tokens, args.temperature, args.top_k)
+                              args.tokens, args.temperature, args.top_k,
+                              args.top_p, args.rep_penalty)
         print(answer)
 
     if args.prompt:
@@ -173,7 +264,9 @@ def main(argv: list[str] | None = None) -> int:
 
     mode = "chat" if chat else ("fewshot" if args.fewshot else "completion")
     print(f"loquor — {ckpt_path} [{experiment}, {mode}] on {device} "
-          f"(temp {args.temperature}, top-k {args.top_k}, {args.tokens} tokens)")
+          f"(temp {args.temperature}, top-k {args.top_k}, top-p {args.top_p}, "
+          f"rep {args.rep_penalty}, {args.tokens} tokens"
+          + (f", best-of {args.best_of}" if chat and args.best_of > 1 else "") + ")")
     print("empty line or Ctrl+C to quit")
     while True:
         try:

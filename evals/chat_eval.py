@@ -139,7 +139,9 @@ def parse_judge_reply(text: str) -> dict | None:
 # --------------------------------------------------------------------------- #
 
 def generate_answers(ckpt_path: Path, items: list[dict], device: str,
-                     tokens: int, temperature: float, top_k: int, seed: int):
+                     tokens: int, temperature: float, top_k: int, seed: int,
+                     top_p: float = 1.0, rep_penalty: float = 1.0,
+                     best_of: int = 1):
     model, experiment = load_model(ckpt_path, device)
     if experiment not in CHAT_EXPERIMENTS:
         print(f"  skipping {ckpt_path}: {experiment} is not a chat experiment")
@@ -153,7 +155,8 @@ def generate_answers(ckpt_path: Path, items: list[dict], device: str,
     rows = []
     for item in items:
         answer = chat_complete(model, tokenizer, [], item["prompt"], device,
-                               tokens, temperature, top_k)
+                               tokens, temperature, top_k, top_p, rep_penalty,
+                               best_of)
         rows.append({"id": item["id"], "category": item["category"],
                      "prompt": item["prompt"], "answer": answer,
                      "keyword": keyword_score(item, answer)})
@@ -216,6 +219,11 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--tokens", type=int, default=120)
     ap.add_argument("--temperature", type=float, default=0.6)
     ap.add_argument("--top-k", type=int, default=50)
+    # Defaults keep the original sampling (and the measured baselines)
+    # reproducible; pass explicit values to measure improved sampling.
+    ap.add_argument("--top-p", type=float, default=1.0)
+    ap.add_argument("--rep-penalty", type=float, default=1.0)
+    ap.add_argument("--best-of", type=int, default=1)
     ap.add_argument("--seed", type=int, default=1457)
     args = ap.parse_args(argv)
 
@@ -231,7 +239,9 @@ def main(argv: list[str] | None = None) -> int:
     for ckpt in (args.ckpt or newest_chat_checkpoints()):
         print(f"scoring {ckpt} ...", flush=True)
         rows, experiment = generate_answers(ckpt, items, device, args.tokens,
-                                            args.temperature, args.top_k, args.seed)
+                                            args.temperature, args.top_k, args.seed,
+                                            args.top_p, args.rep_penalty,
+                                            args.best_of)
         if rows is None:
             continue
         if args.judge:
@@ -245,11 +255,15 @@ def main(argv: list[str] | None = None) -> int:
 
         entry = {"checkpoint": str(ckpt), "experiment": experiment, "run": run,
                  "sampling": {"tokens": args.tokens, "temperature": args.temperature,
-                              "top_k": args.top_k, "seed": args.seed},
+                              "top_k": args.top_k, "top_p": args.top_p,
+                              "rep_penalty": args.rep_penalty,
+                              "best_of": args.best_of, "seed": args.seed},
                  "keyword": aggregate_keyword(rows),
                  "judge": aggregate_judge(rows),
                  "judge_model": args.judge_model if args.judge else None}
-        results = [r for r in results if r["checkpoint"] != str(ckpt)] + [entry]
+        results = [r for r in results
+                   if not (r["checkpoint"] == str(ckpt)
+                           and r.get("sampling") == entry["sampling"])] + [entry]
         kw = entry["keyword"]
         print(f"  keyword: {kw['overall']:.1%} of {kw['n_scored']} "
               f"({kw['reject_hits']} misbinding hits) -> {out_path}")
