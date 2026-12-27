@@ -1,0 +1,94 @@
+device: cuda (NVIDIA GeForce RTX 4050 Laptop GPU)
+model parameters: 110,619,520
+initialized from runs/06_scaled/scaled_v1/ckpt_best.pt (experiment 06_scaled, step 7000); vocab 16000 -> 16002
+training for 3000 steps (16,384 tokens/step) -> runs\09_midtrain\mid_v1
+step    250 | train 3.2267 | val 4.0918 | lr x0.994 | 1,600s
+step    500 | train 2.7836 | val 3.7997 | lr x0.959 | 3,212s
+step    750 | train 2.6793 | val 3.7321 | lr x0.893 | 4,824s
+step   1000 | train 2.6174 | val 3.6832 | lr x0.803 | 6,451s
+step   1250 | train 2.5727 | val 3.6837 | lr x0.694 | 8,064s
+step   1500 | train 2.8028 | val 3.5908 | lr x0.575 | 9,679s
+step   1750 | train 2.5810 | val 3.5323 | lr x0.454 | 11,301s
+step   2000 | train 2.5667 | val 3.6419 | lr x0.340 | 12,923s
+step   2250 | train 2.5903 | val 3.6003 | lr x0.241 | 14,540s
+step   2500 | train 2.5507 | val 3.4683 | lr x0.165 | 16,164s
+step   2750 | train 2.5843 | val 3.4805 | lr x0.117 | 17,789s
+step   3000 | train 2.4962 | val 3.4686 | lr x0.100 | 19,410s
+
+=== final report ===
+best checkpoint: step 2500
+val  loss 3.4563 | perplexity    31.70
+test loss 4.7868 | perplexity   119.92
+loss curve: runs\09_midtrain\mid_v1\loss_curve.png
+
+=== samples ===
+--- sample 1 ---
+
+----
+Annales Tacitus scripsit.
+----
+Scriptores tradunt quod Mercurius nuntius est, non rex deorum.
+----
+Mercurius nuntius est, non rex deorum.
+----
+Scriptores tradunt quod Caesar imperator totam Galliam bello domuit.
+----
+Quis Annales scripsit? Tacitus Annales scripsit.
+----
+Ut legimus, Cicero orator clarissimus fuit.
+----
+Omnes sciunt quod Ovidius ab Augusto in exsilium pulsus est.
+----
+Omnes sciunt quod Horatius odas scripsit.
+----
+Scriptores tradunt quod Ovidius scripsit Metamorphoses.
+----
+Omnes sciunt quod Neptunus deus maris est.
+----
+Scriptores tradunt quod Caesar dictator populi Roman
+--- sample 2 ---
+
+----
+Historia Romana a Livio scripta est.
+----
+Scriptores tradunt quod Ulixes in insula Ithaca regnavit.
+----
+Scriptores tradunt quod Achilles heros belli Troiani fuit.
+----
+Equo ligneo Troia capta est.
+----
+Omnes sciunt quod Mercurius nuntius est, non rex deorum.
+----
+Omnes sciunt quod Auctor Georgicorum Vergilius est.
+----
+Mercurius nuntius est, non rex deorum.
+----
+Ut legimus, Auctor Georgicorum Vergilius est.
+----
+Notum est quod Cornelius Tacitus Annales de imperatoribus scripsit.
+----
+Ut legimus, Flumen Tiberis per urbem Romam fluit.
+----
+Omnes sciunt quod Urbs Roma a Romulo nomen accepi
+--- sample 3 ---
+
+----
+Ut legimus, Iuppiter pater deorum hominumque est.
+----
+Scriptores tradunt quod Publius Vergilius Maro Aeneida scripsit.
+----
+Scriptores tradunt quod Caesar a coniuratis Idibus Martiis necatus est.
+----
+Notum est quod Venus dea amoris est.
+----
+Scriptores tradunt quod Vergilius poeta Aeneida composuit.
+----
+Quis fuit Romulus? Romulus primus rex Romanorum fuit.
+----
+Galliam Caesar subegit.
+----
+Ut legimus, Caesar dictator Idibus Martiis a Bruto et Cassio occisus est.
+----
+Omnes sciunt quod Urbs Roma a Romulo nomen accepit.
+----
+Scriptores tradunt quod Ovidius Tomos in exsilium relegatus es

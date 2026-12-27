@@ -1,0 +1,38 @@
+device: cuda (NVIDIA GeForce RTX 4050 Laptop GPU)
+initialized from runs/09_midtrain/mid_v1/ckpt_last.pt (experiment 09_midtrain, step 3000); vocab 16002 -> 16002
+model parameters: 110,619,520
+fine-tuning for 400 steps on 67,187 chat tokens -> runs\07_chat_sft_scaled\sft_from_mid_v1
+step     25 | train 0.1376 | val 0.2895 | lr 1.00e-04 | 94s
+step     50 | train 0.1062 | val 0.2651 | lr 9.87e-05 | 208s
+step     75 | train 0.0816 | val 0.2658 | lr 9.56e-05 | 322s
+step    100 | train 0.0673 | val 0.2419 | lr 9.07e-05 | 430s
+step    125 | train 0.0614 | val 0.2303 | lr 8.44e-05 | 540s
+step    150 | train 0.0535 | val 0.2360 | lr 7.67e-05 | 651s
+step    175 | train 0.0439 | val 0.2271 | lr 6.82e-05 | 759s
+step    200 | train 0.0413 | val 0.2173 | lr 5.91e-05 | 870s
+step    225 | train 0.0365 | val 0.2343 | lr 4.98e-05 | 980s
+step    250 | train 0.0391 | val 0.2118 | lr 4.07e-05 | 1,089s
+step    275 | train 0.0357 | val 0.2050 | lr 3.23e-05 | 1,200s
+step    300 | train 0.0345 | val 0.2294 | lr 2.48e-05 | 1,312s
+step    325 | train 0.0324 | val 0.2202 | lr 1.86e-05 | 1,422s
+step    350 | train 0.0327 | val 0.2322 | lr 1.39e-05 | 1,533s
+step    375 | train 0.0315 | val 0.2145 | lr 1.10e-05 | 1,641s
+step    400 | train 0.0307 | val 0.2214 | lr 1.00e-05 | 1,752s
+
+=== final report ===
+best checkpoint: step 275
+val masked loss 0.2120 | perplexity     1.24
+
+=== chat samples (best checkpoint) ===
+> Salve!
+Salve! Quid tibi vis hodie?
+
+> Quis fuit Caesar?
+Gaius Iulius Caesar imperator et dictator Romanus fuit, qui Galliam subegit et de bello Gallico commentarios scripsit.
+
+> Quot sunt duo et tria?
+Duo et tria sunt quinque.
+
+> Scribe sententiam de amicitia.
+Amicus fidelis thesaurus magnus est: secundis rebus gaudium auget, adversis onus levat.
+
