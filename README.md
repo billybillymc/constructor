@@ -39,6 +39,11 @@ Each experiment directory is self-contained — its own `model.py`,
 and why. Experiments 02 and 03 share a byte-identical `model.py`, so their
 result difference is attributable to the optimizer alone.
 
+**The story of the project** — how it went from a GPT-2 baseline that
+confuses Caesar with Hannibal to a chat model, one controlled experiment at
+a time — is told in [docs/journey.html](docs/journey.html) (open it in a
+browser).
+
 ## Setup
 
 ```sh
