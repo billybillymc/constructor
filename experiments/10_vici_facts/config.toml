@@ -1,0 +1,38 @@
+# 10_vici_facts: 09 recipe + 25% auto-extracted Vicipaedia facts (5,000
+# entities, paraphrase+QA surfaces) to bind the long tail of entities.
+# paraphrases / 5% chat) at low LR — annealing, not retraining. model.py is
+# a byte-identical copy of 06's; train.py is 06's plus init_from.
+# LRs are ~1/5 of pretraining; one epoch over the ~52M-token mix.
+
+[model]
+n_layer = 20
+n_head = 10
+n_embd = 640
+block_size = 512
+dropout = 0.1
+mlp_hidden = 1760
+rope_theta = 10000.0
+
+[train]
+seed = 1457
+data_dir = "data/processed/midtrain10"
+out_dir = "runs"
+init_from = "runs/06_scaled/scaled_v1/ckpt_best.pt"
+batch_size = 8
+grad_accum_steps = 4
+max_steps = 3000
+muon_lr = 0.004
+muon_momentum = 0.95
+muon_ns_steps = 5
+muon_weight_decay = 0.01
+lr = 1e-4
+min_lr_frac = 0.1
+warmup_steps = 100
+beta1 = 0.9
+beta2 = 0.95
+grad_clip = 1.0
+eval_interval = 250
+eval_batches = 40
+sample_tokens = 250
+sample_temperature = 0.8
+sample_top_k = 50

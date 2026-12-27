@@ -1,0 +1,38 @@
+# Chat SFT on top of the midtrained model: 07's exact recipe, with
+# init_from pointed at 09's final checkpoint instead of 06's. Run it with
+# 07's own train.py (the model section matches 06/09's architecture):
+#
+#   uv run train 07_chat_sft_scaled --config experiments/09_midtrain/sft_config.toml --run-name sft_from_mid_v1
+#
+# 07's embedding-resize is a no-op here (the 09 checkpoint is already
+# vocab 16002), so the recipe is otherwise byte-for-byte 07's.
+
+[model]
+n_layer = 20
+n_head = 10
+n_embd = 640
+block_size = 512
+dropout = 0.1
+mlp_hidden = 1760
+rope_theta = 10000.0
+
+[train]
+seed = 1457
+data_dir = "data/processed/chat"
+out_dir = "runs"
+init_from = "runs/10_vici_facts/vf_v1/ckpt_last.pt"
+batch_size = 8
+grad_accum_steps = 2
+max_steps = 400
+lr = 1e-4
+min_lr_frac = 0.1
+warmup_steps = 20
+beta1 = 0.9
+beta2 = 0.95
+weight_decay = 0.0
+grad_clip = 1.0
+eval_interval = 25
+eval_batches = 20
+sample_tokens = 90
+sample_temperature = 0.7
+sample_top_k = 50

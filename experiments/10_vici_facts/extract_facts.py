@@ -1,0 +1,195 @@
+"""Extract paraphrase-ready facts from Vicipaedia article leads.
+
+Experiment 08 proved facts bind through paraphrase diversity; its bank was
+~31 hand-written facts. This scales the recipe: every Vicipaedia biography
+(and simple "X est <thing>" article) opens with a near-templated lead
+sentence — name, optional parenthetical (birth/death data), copula,
+description. We extract (name, verb, description), rank entities by article
+length (a popularity proxy), keep the top N, and emit the same kinds of
+surfaces 08 used:
+
+  * statement, verb-medial:   "Georgius W. Bush est politicus Texiae ..."
+  * statement, verb-final:    "Georgius W. Bush politicus Texiae ... est."
+  * 3 wrapper variants:       "Notum est quod ...", "Scriptores tradunt ..."
+  * 2 QA surfaces (chat-format): "Quis fuit X?" / "Dic mihi: quis fuit X?"
+
+Names are never declined — every template keeps the entity in the
+nominative slot, so generation stays grammatical without morphology.
+
+    uv run python experiments/10_vici_facts/extract_facts.py [--top 5000]
+
+writes data/processed/vici_facts/facts.jsonl: one record per entity with
+title, name, verb, desc, kind, n_chars (article length), surfaces, qa.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import re
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+
+# description must look like prose, not infobox residue
+_BAD_DESC = re.compile(r"[:;=|]|Res apud|Vicidata|\d{4}.*\d{4}.*\d{4}")
+_THING_HEADS = (
+    "urbs", "oppidum", "flumen", "mons", "insula", "lacus", "regio",
+    "provincia", "civitas", "vicus", "lingua", "liber", "carmen", "opus",
+)
+
+# a Name: 1-6 capitalized words or initials ("W."), possibly 'de', 'van', etc.
+# A word never contains a period, so sentence ends stop the match.
+_NAME_TOKEN = r"(?:[A-Z]\.|[A-Z][\w'-]*)"
+_NAME_RE = rf"{_NAME_TOKEN}(?:\s+(?:de|del|della|van|von|le|la|al|ibn|{_NAME_TOKEN})){{0,6}}"
+
+
+def _find_matching_paren(s: str, start: int) -> int:
+    """Index just past the ')' matching the '(' at start, or -1."""
+    depth = 0
+    for i in range(start, min(len(s), start + 500)):
+        if s[i] == "(":
+            depth += 1
+        elif s[i] == ")":
+            depth -= 1
+            if depth == 0:
+                return i + 1
+    return -1
+
+
+def extract_lead(title: str, body: str) -> dict | None:
+    """Find 'Name (optional paren) est|fuit|erat description.' in the lead."""
+    first_word = title.split()[0]
+    if not first_word[:1].isupper():
+        return None
+    window = body[:3000]
+    for m in re.finditer(rf"\b{re.escape(first_word)}\b", window):
+        rest = window[m.start():]
+        nm = re.match(_NAME_RE, rest)
+        if not nm:
+            continue
+        name = nm.group(0)
+        # the match must start with the title's first word exactly, not a
+        # declined form of it ("Nicaraguae est ..." is not a lead for
+        # "Nicaragua")
+        if name.split()[0].rstrip(".") != first_word:
+            continue
+        pos = nm.end()
+        paren = ""
+        after = rest[pos:]
+        stripped = after.lstrip()
+        if stripped.startswith("("):
+            off = len(after) - len(stripped)
+            end = _find_matching_paren(after, off)
+            if end < 0:
+                continue
+            paren = after[off:end]
+            after = after[end:]
+        vm = re.match(r"[\s,]*(est|fuit|erat)\s+", after)
+        if not vm:
+            continue
+        desc_raw = after[vm.end():]
+        sm = re.match(r"([^.?!]{10,220})[.?!](?:\s|$)", desc_raw)
+        if not sm:
+            continue
+        desc = " ".join(sm.group(1).split())
+        if _BAD_DESC.search(desc) or len(desc.split()) > 28:
+            continue
+        verb = vm.group(1)
+        is_person = bool(re.search(r"\bnat[ua]s?\b|\bmortu[ua]s?\b", paren)) or bool(
+            re.match(r"(vir|femina|politicus|poeta|scriptor|rex|regina|imperator|"
+                     r"praeses|dux|episcopus|papa|philosophus|historicus|pictor|"
+                     r"musicus|cantor|cantrix|athleta|actor|actrix|medicus|"
+                     r"mathematicus|physicus|astronomus|theologus|iurista|orator)\b",
+                     desc))
+        is_thing = desc.split()[0] in _THING_HEADS
+        if not (is_person or is_thing):
+            return None
+        return {"name": name, "verb": verb, "desc": desc,
+                "kind": "person" if is_person else "thing"}
+    return None
+
+
+_WRAPPERS = (
+    "Notum est quod {s}",
+    "Scriptores tradunt quod {s}",
+    "Ut legimus, {s}",
+)
+
+
+def make_surfaces(title: str, fact: dict) -> tuple[list[str], list[tuple[str, str]]]:
+    """Plain-text surfaces and chat-format QA pairs for one entity."""
+    name, verb, desc = fact["name"], fact["verb"], fact["desc"]
+    s_medial = f"{name} {verb} {desc}."
+    surfaces = [s_medial]
+    # verb-final reorder only for short, clause-free descriptions —
+    # "X ..., qui Y facit est." is ungrammatical
+    if "," not in desc and len(desc.split()) <= 12:
+        surfaces.append(f"{name} {desc} {verb}.")
+    else:
+        surfaces.append(f"Omnes sciunt quod {s_medial}")
+    surfaces += [w.format(s=s_medial) for w in _WRAPPERS]
+    q_verb = "est" if verb == "est" else "fuit"
+    if fact["kind"] == "person":
+        questions = [f"Quis {q_verb} {title}?", f"Dic mihi: quis {q_verb} {title}?"]
+    else:
+        questions = [f"Quid {q_verb} {title}?", f"Dic mihi: quid {q_verb} {title}?"]
+    answer = s_medial
+    qa = [(q, answer) for q in questions]
+    return surfaces, qa
+
+
+def extract_all(corpus_path: Path, top: int) -> list[dict]:
+    records = []
+    with corpus_path.open(encoding="utf-8") as f:
+        for line in f:
+            if not line.strip():
+                continue
+            r = json.loads(line)
+            parts = r["text"].split("\n\n", 1)
+            if len(parts) != 2:
+                continue
+            title, body = parts[0].strip(), parts[1]
+            if not title or "(" in title:
+                continue
+            fact = extract_lead(title, body)
+            if fact is None:
+                continue
+            surfaces, qa = make_surfaces(title, fact)
+            records.append({"title": title, **fact, "n_chars": len(r["text"]),
+                            "surfaces": surfaces, "qa": qa})
+    records.sort(key=lambda r: -r["n_chars"])
+    return records[:top]
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--top", type=int, default=5000)
+    ap.add_argument("--sample", type=int, default=0,
+                    help="print this many sample records and exit")
+    args = ap.parse_args()
+
+    records = extract_all(ROOT / "data" / "corpus" / "vicipaedia.jsonl", args.top)
+    n_person = sum(1 for r in records if r["kind"] == "person")
+    print(f"{len(records)} entities kept ({n_person} persons, "
+          f"{len(records) - n_person} things)")
+    if args.sample:
+        for r in records[:args.sample]:
+            print(f"--- {r['title']} [{r['kind']}, {r['n_chars']} chars]")
+            print("   ", r["surfaces"][0])
+            print("   ", r["qa"][0][0], "->", r["qa"][0][1][:90])
+        return 0
+
+    out_dir = ROOT / "data" / "processed" / "vici_facts"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    out = out_dir / "facts.jsonl"
+    with out.open("w", encoding="utf-8") as f:
+        for r in records:
+            f.write(json.dumps(r, ensure_ascii=False) + "\n")
+    n_tokens_est = sum(len(" ".join(r["surfaces"]).split()) for r in records)
+    print(f"wrote {out} (~{n_tokens_est:,} words of statement surfaces)")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

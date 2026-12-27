@@ -1,0 +1,98 @@
+# 10 — Long-tail facts: auto-paraphrased Vicipaedia leads
+
+Experiments 08/09 proved the mechanism: facts bind when the same fact
+appears under many surface forms (87.5% and 91.7% on the minimal-pairs
+facts category, vs ~58–67% for every verbatim-exposure model). But that
+bank covered ~31 hand-written facts, so everything else — "Quis fuit
+Georgius Bush?" — falls through to a memorized-biography attractor
+(Hercules, as it happens).
+
+This experiment scales the recipe to the long tail. Vicipaedia biography
+leads are nearly templated ("Name (born …) est/fuit description."), so
+`extract_facts.py` parses them into (name, verb, description) triples,
+ranks entities by article length (a popularity proxy), keeps the top
+5,000 (3,279 persons, 1,721 places/things), and emits ~7 surfaces per
+entity:
+
+* statement as written, plus a verb-final reorder (clause-free short
+  descriptions only — "X …, qui Y facit est." is not Latin)
+* three wrapper paraphrases (Notum est quod …, Scriptores tradunt quod …,
+  Ut legimus, …)
+* two chat-format QA pairs ("Quis fuit X?", "Dic mihi: quis fuit X?") —
+  names stay in the nominative slot everywhere, since names cannot be
+  auto-declined
+
+`make_data.py` then builds a 52M-token midtrain mix — 09's recipe with the
+facts budget enlarged and split:
+
+| share | stream |
+|---|---|
+| 45% | Vicipaedia articles |
+| 20% | original-corpus replay |
+| 25% | auto-extracted facts (~1.2M tokens/pass → ~11 passes) |
+| 5%  | 08's hand-written fact bank |
+| 5%  | chat dialogues |
+
+Same init (06_scaled), same schedule, same val construction as 09, so the
+two runs differ only in the fact stream.
+
+## Run
+
+```
+uv run python experiments/10_vici_facts/extract_facts.py
+uv run python experiments/10_vici_facts/make_data.py
+uv run train 10_vici_facts --run-name vf_v1
+uv run python evals/minimal_pairs.py
+
+# SFT on top (07's recipe; includes the nescio dialogues):
+uv run train 07_chat_sft_scaled --config experiments/10_vici_facts/sft_config.toml --run-name sft_from_vf_v1
+```
+
+The measures that matter:
+
+* chat probes of entities only Vicipaedia knows ("Quis fuit Georgius
+  H. W. Bush?") — the headline; before this experiment the model answered
+  with Hercules
+* minimal-pairs facts + grammar vs 09 (91.7% / 83.9%) — the classical
+  facts should hold; grammar should not degrade from the larger synthetic
+  share
+* unknown names should still get "nescio" (the seed_dialogues_4 behavior),
+  not confabulated biographies
+
+## Results (vf_v1 + SFT iterations)
+
+**Midtrain (vf_v1, 3000 steps):** best minimal-pairs model yet — overall
+**85.5%** (09: 83.9%), facts 87.5%, with grammar *improving* (sv_number
+85.0%, obj_case 75.0%). The 25% synthetic share did not hurt form.
+
+**SFT interference (the real finding).** The midtrained base demonstrably
+holds the long-tail facts (its own samples answer "Dic mihi: quis fuit
+Iosephus Bidez?" correctly), but what the *chat model* does with them is
+decided by the SFT data composition — it acts as a routing layer:
+
+| SFT data | result |
+|---|---|
+| nescio dialogues only (sft_from_vf_v1) | long tail severed: Bush -> "nescio" |
+| + 400 vici QA drills (v2) | Bush answers correctly, but unknowns confabulate again |
+| + 300 generated nescio drills (v3) | Latin-style unknowns refuse; foreign-style still confabulate |
+| 150 + 150, classical majority restored (v4) | **both routes hold**: Bush correct, all invented unknowns refuse, 0 misbinding |
+
+sft_from_vf_v4 probes (none of these entities were in its SFT drills —
+the route generalizes, the facts come from midtrain weights):
+
+* "Quis fuit Georgius H. W. Bush?" -> "Georgius Herbertus Walker Bush fuit
+  vir publicus Civitatum Foederatarum Americae."  (was: Hercules)
+* "Quis fuit David Humius?" -> correct philosopher biography
+* "Quis fuit timothy snodgrass?" / "Gaius Tenebricus?" -> nescio
+* Caesar, Ovidius, held-out phrasings -> unchanged
+
+**Trade-off vs the 09 line:** on the all-classical chat eval, vf_v4 scores
+52.5% vs sft_from_mid_v2's 62.7%; the gap is concentrated in honesty
+(1/5 vs 4/5) and identity, where the knowledge-dense base's
+answer-everything prior leaks through. fact_person is equal (6/11). The
+eval has no long-tail prompts, so vf_v4's actual advantage — 5,000
+entities vs ~31 — is invisible in that headline number. Known remaining
+rough edges: English-orthography names ("george h.w. bush") confabulate,
+"Quid est Estonia?"-style thing-questions misbind, "Georgius W. Bush est
+politicus Chiliae" (right template, wrong country — a binding error at
+the 110M scale).
