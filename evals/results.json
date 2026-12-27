@@ -78,16 +78,42 @@
   }
  },
  {
-  "checkpoint": "runs\\07_chat_sft_scaled\\sft_v1\\ckpt_best.pt",
+  "checkpoint": "runs\\07_chat_sft_scaled\\sft_from_mid_v1\\ckpt_best.pt",
   "experiment": "07_chat_sft_scaled",
   "accuracy": {
    "sv_number": 0.7833333333333333,
    "sv_person": 0.8125,
+   "adj_gender": 0.7222222222222222,
+   "prep_case": 0.9666666666666667,
+   "obj_case": 0.65,
+   "facts": 0.875,
+   "overall": 0.8010752688172043
+  }
+ },
+ {
+  "checkpoint": "runs\\08_fact_paraphrase\\para_v1\\ckpt_best.pt",
+  "experiment": "08_fact_paraphrase",
+  "accuracy": {
+   "sv_number": 0.65,
+   "sv_person": 0.75,
+   "adj_gender": 0.6111111111111112,
+   "prep_case": 0.8333333333333334,
+   "obj_case": 0.65,
+   "facts": 0.875,
+   "overall": 0.7096774193548387
+  }
+ },
+ {
+  "checkpoint": "runs\\09_midtrain\\mid_v1\\ckpt_best.pt",
+  "experiment": "09_midtrain",
+  "accuracy": {
+   "sv_number": 0.8166666666666667,
+   "sv_person": 0.8125,
    "adj_gender": 0.8055555555555556,
    "prep_case": 1.0,
-   "obj_case": 0.8,
-   "facts": 0.6666666666666666,
-   "overall": 0.8118279569892473
+   "obj_case": 0.65,
+   "facts": 0.9166666666666666,
+   "overall": 0.8387096774193549
   }
  }
 ]

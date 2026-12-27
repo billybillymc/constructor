@@ -54,3 +54,21 @@ uv run python experiments/08_fact_paraphrase/make_data.py
 uv run train 08_fact_paraphrase --run-name para_v1
 uv run python evals/minimal_pairs.py
 ```
+
+## Results (para_v1, 8000 steps)
+
+Final val loss 4.763 (best 4.737 at step 6000; curve flat over the last 2k
+steps — data-bound, as expected).
+
+| model | facts | overall |
+|---|---|---|
+| 03_muon (no injection) | 66.7% | 69.9% |
+| 05_fact_mix (verbatim repetition) | 62.5% | 68.8% |
+| **08_fact_paraphrase** | **87.5%** | 71.0% |
+
+Paraphrase-diverse injection beats verbatim repetition by **+25 points** on
+the facts category at the same architecture and token budget — consistent
+with the Allen-Zhu & Li result the experiment was designed around. Grammar
+categories dip slightly (5% of tokens went to facts), but overall still
+edges out 05. The recipe was promoted into experiment 09's midtraining mix,
+where it reached 91.7% facts on the 110M model.
