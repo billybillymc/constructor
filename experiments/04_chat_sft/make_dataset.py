@@ -243,6 +243,80 @@ def arithmetic_drills(rng: random.Random) -> list[Dialogue]:
 
 
 # --------------------------------------------------------------------------- #
+# Vicipaedia QA drills: positive examples from experiment 10's auto-extracted
+# fact bank. Without these, the nescio dialogues teach SFT that every
+# non-classical name is unknown, severing the route to knowledge the
+# midtrained base holds (observed: Bush/Chomsky regressed to nescio after
+# SFT on nescio data alone).
+# --------------------------------------------------------------------------- #
+
+def vici_qa_drills(rng: random.Random, n: int = 150) -> list[Dialogue]:
+    facts_path = HERE.parents[1] / "data" / "processed" / "vici_facts" / "facts.jsonl"
+    if not facts_path.exists():
+        print("note: no vici_facts bank; skipping vici QA drills")
+        return []
+    records = []
+    with facts_path.open(encoding="utf-8") as f:
+        for line in f:
+            records.append(json.loads(line))
+    out: list[Dialogue] = []
+    for r in rng.sample(records, min(n, len(records))):
+        q, a = rng.choice(r["qa"])
+        out.append([[q, a]])
+    return out
+
+
+# --------------------------------------------------------------------------- #
+# nescio drills: programmatic negatives to balance the positive QA drills.
+# With 400 positives against only ~50 hand-written nescio dialogues, SFT
+# learns "names get answers" and confabulates for unknowns; with negatives
+# only, it learns "unfamiliar names get nescio" and severs real knowledge.
+# Both routes need comparable weight. Names are invented, then checked
+# against the fact bank's titles so no real entity gets a nescio target.
+# --------------------------------------------------------------------------- #
+
+_LATIN_PRAE = ["Marcus", "Gaius", "Titus", "Lucius", "Quintus", "Publius",
+               "Sextus", "Aulus", "Decimus", "Spurius"]
+_LATIN_SYL1 = ["Vul", "Ner", "Bal", "Cur", "Dol", "Fen", "Gal", "Hor", "Lab",
+               "Mur", "Nas", "Pet", "Ruf", "Sal", "Tur", "Vet"]
+_LATIN_SYL2 = ["tor", "mur", "nid", "pex", "ric", "sul", "tin", "vol", "lac",
+               "bus", "din", "gon"]
+_LATIN_END = ["ius", "us", "o", "inus", "ellus", "anus"]
+_FOREIGN_FIRST = ["john", "peter", "hans", "maria", "laura", "erik", "tom",
+                  "anna", "james", "karl", "emma", "paul", "greta", "sven"]
+_FOREIGN_SYL = ["brack", "wick", "holm", "stein", "dale", "thorp", "gard",
+                "croft", "mere", "shaw", "berg", "feld", "ston", "hurst"]
+_NESCIO = ["Nescio quis fuerit; de eo nihil in libris meis inveni.",
+           "Hoc nomen mihi ignotum est; nihil de eo dicere possum.",
+           "De eo nihil novi; nomen numquam legi.",
+           "Nescio; libri mei de eo tacent.",
+           "Nomen mihi novum est; nihil de eo tradere possum.",
+           "De eo nihil scriptum inveni; nescio quis fuerit."]
+
+
+def nescio_drills(rng: random.Random, known_titles: set[str],
+                  n: int = 150) -> list[Dialogue]:
+    known_words = {w.lower() for t in known_titles for w in t.split()}
+    out: list[Dialogue] = []
+    seen: set[str] = set()
+    while len(out) < n:
+        if rng.random() < 0.5:
+            name = (rng.choice(_LATIN_PRAE) + " " + rng.choice(_LATIN_SYL1)
+                    + rng.choice(_LATIN_SYL2) + rng.choice(_LATIN_END))
+        else:
+            name = (rng.choice(_FOREIGN_FIRST) + " "
+                    + rng.choice(_FOREIGN_SYL) + rng.choice(_FOREIGN_SYL))
+        last = name.split()[-1].lower()
+        if name in seen or last in known_words:
+            continue
+        seen.add(name)
+        q = rng.choice([f"Quis fuit {name}?", f"Quis est {name}?",
+                        f"Dic mihi: quis fuit {name}?"])
+        out.append([[q, rng.choice(_NESCIO)]])
+    return out
+
+
+# --------------------------------------------------------------------------- #
 # augmentation: users type lowercase and drop punctuation; the model should
 # not fall apart when they do
 # --------------------------------------------------------------------------- #
@@ -290,10 +364,18 @@ def main() -> int:
     donatus = mine_donatus(Path("data/corpus/works.jsonl"))
     morphology = morphology_drills(rng)
     arithmetic = arithmetic_drills(rng)
-    dialogues = seed_dialogues + donatus + morphology + arithmetic
+    vici_qa = vici_qa_drills(rng)
+    facts_path = HERE.parents[1] / "data" / "processed" / "vici_facts" / "facts.jsonl"
+    titles = set()
+    if facts_path.exists():
+        titles = {json.loads(l)["title"] for l in facts_path.open(encoding="utf-8")}
+    nescio = nescio_drills(rng, titles)
+    dialogues = (seed_dialogues + donatus + morphology + arithmetic
+                 + vici_qa + nescio)
     casing = augment_casing(dialogues, rng)
     sources = {"seed": len(seed_dialogues), "donatus": len(donatus),
                "morphology": len(morphology), "arithmetic": len(arithmetic),
+               "vici_qa": len(vici_qa), "nescio": len(nescio),
                "casing_variants": len(casing)}
     dialogues += casing
     rng.shuffle(dialogues)

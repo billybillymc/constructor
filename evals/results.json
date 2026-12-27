@@ -78,16 +78,16 @@
   }
  },
  {
-  "checkpoint": "runs\\07_chat_sft_scaled\\sft_from_mid_v1\\ckpt_best.pt",
+  "checkpoint": "runs\\07_chat_sft_scaled\\sft_from_vf_v1\\ckpt_best.pt",
   "experiment": "07_chat_sft_scaled",
   "accuracy": {
-   "sv_number": 0.7833333333333333,
-   "sv_person": 0.8125,
-   "adj_gender": 0.7222222222222222,
-   "prep_case": 0.9666666666666667,
-   "obj_case": 0.65,
-   "facts": 0.875,
-   "overall": 0.8010752688172043
+   "sv_number": 0.8166666666666667,
+   "sv_person": 0.9375,
+   "adj_gender": 0.7777777777777778,
+   "prep_case": 0.8666666666666667,
+   "obj_case": 0.55,
+   "facts": 0.9166666666666666,
+   "overall": 0.8118279569892473
   }
  },
  {
@@ -114,6 +114,19 @@
    "obj_case": 0.65,
    "facts": 0.9166666666666666,
    "overall": 0.8387096774193549
+  }
+ },
+ {
+  "checkpoint": "runs\\10_vici_facts\\vf_v1\\ckpt_best.pt",
+  "experiment": "10_vici_facts",
+  "accuracy": {
+   "sv_number": 0.85,
+   "sv_person": 0.875,
+   "adj_gender": 0.8055555555555556,
+   "prep_case": 0.9666666666666667,
+   "obj_case": 0.75,
+   "facts": 0.875,
+   "overall": 0.8548387096774194
   }
  }
 ]
