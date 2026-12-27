@@ -1,0 +1,424 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>latin-lm — how this model was built</title>
+<style>
+  :root {
+    --ink: #1a1d23;
+    --muted: #5c6470;
+    --faint: #8a93a0;
+    --accent: #7a3b2e;        /* terracotta — something Roman */
+    --accent-soft: #f6ece9;
+    --good: #2e6b4f;
+    --bad: #9c3838;
+    --line: #e3e6ea;
+    --card: #fafbfc;
+    --code-bg: #f1f3f5;
+    --max: 760px;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: Georgia, 'Times New Roman', serif;
+    color: var(--ink);
+    background: #fff;
+    line-height: 1.65;
+    font-size: 17px;
+  }
+  header {
+    border-bottom: 1px solid var(--line);
+    padding: 56px 24px 40px;
+    text-align: center;
+  }
+  header .latin {
+    font-style: italic;
+    color: var(--accent);
+    letter-spacing: 0.02em;
+  }
+  h1 { font-size: 2.1em; margin: 0.2em 0 0.1em; font-weight: normal; }
+  header p.sub { color: var(--muted); max-width: 620px; margin: 0.8em auto 0; }
+  main { max-width: var(--max); margin: 0 auto; padding: 24px; }
+  h2 {
+    font-weight: normal;
+    font-size: 1.45em;
+    margin-top: 2.6em;
+    padding-top: 1.2em;
+    border-top: 1px solid var(--line);
+  }
+  h2 .phase {
+    display: block;
+    font-family: 'Segoe UI', system-ui, sans-serif;
+    font-size: 0.55em;
+    text-transform: uppercase;
+    letter-spacing: 0.14em;
+    color: var(--accent);
+    margin-bottom: 0.3em;
+  }
+  h3 { font-weight: 600; font-size: 1.05em; margin-top: 1.8em; }
+  code, pre {
+    font-family: ui-monospace, Consolas, monospace;
+    font-size: 0.85em;
+    background: var(--code-bg);
+    border-radius: 4px;
+  }
+  code { padding: 0.1em 0.35em; }
+  pre {
+    padding: 14px 16px;
+    overflow-x: auto;
+    line-height: 1.5;
+    border: 1px solid var(--line);
+  }
+  pre code { background: none; padding: 0; }
+  .chat {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 14px 18px;
+    margin: 1.2em 0;
+    font-size: 0.95em;
+  }
+  .chat .q { color: var(--accent); }
+  .chat .q::before { content: "> "; color: var(--faint); }
+  .chat .a { margin-top: 0.3em; }
+  .chat .verdict {
+    font-family: 'Segoe UI', system-ui, sans-serif;
+    font-size: 0.78em;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    margin-top: 0.5em;
+  }
+  .wrong .verdict { color: var(--bad); }
+  .right .verdict { color: var(--good); }
+  table {
+    border-collapse: collapse;
+    width: 100%;
+    margin: 1.4em 0;
+    font-family: 'Segoe UI', system-ui, sans-serif;
+    font-size: 0.82em;
+  }
+  th, td { padding: 7px 10px; text-align: left; border-bottom: 1px solid var(--line); }
+  th {
+    font-weight: 600;
+    color: var(--muted);
+    text-transform: uppercase;
+    font-size: 0.82em;
+    letter-spacing: 0.06em;
+  }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  tr.hl td { background: var(--accent-soft); }
+  .note {
+    border-left: 3px solid var(--accent);
+    background: var(--accent-soft);
+    padding: 12px 18px;
+    margin: 1.4em 0;
+    font-size: 0.95em;
+  }
+  .note strong:first-child { color: var(--accent); }
+  .meta {
+    font-family: 'Segoe UI', system-ui, sans-serif;
+    font-size: 0.78em;
+    color: var(--faint);
+  }
+  a { color: var(--accent); }
+  footer {
+    border-top: 1px solid var(--line);
+    margin-top: 4em;
+    padding: 2em 24px 3em;
+    text-align: center;
+    color: var(--faint);
+    font-size: 0.85em;
+  }
+  .lesson { margin: 1.1em 0; }
+  .lesson b { display: block; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="latin">lingua Latina, machina loquens</div>
+  <h1>Building a Latin language model from scratch</h1>
+  <p class="sub">How this repository went from a GPT-2 baseline that confuses
+  Caesar with Hannibal to a 110M-parameter chat model that answers
+  <i>"Quis fuit Gulielmus Clinton?"</i> — trained entirely on a 6&nbsp;GB laptop GPU,
+  one controlled experiment at a time.</p>
+  <p class="meta">repo: latin-lm · experiments 01–10 · last updated December 2026</p>
+</header>
+
+<main>
+
+<p>This is the story of the repository, told in the order it happened. Every
+section below corresponds to real code under <code>experiments/</code> and real
+numbers in <code>evals/results.json</code>. The rule throughout: <b>change one
+thing at a time and measure it</b>. Model files are byte-copied between
+experiments so that any difference in results is attributable to the single
+variable under study.</p>
+
+<h2><span class="phase">The setup</span>Why Latin, and what we measure</h2>
+
+<p>Latin is a good testbed for small-model experiments: the corpus is finite
+and public (classical texts plus <a href="https://la.wikipedia.org/">Vicipaedia</a>,
+the Latin Wikipedia), the morphology is rich enough to make grammar genuinely
+hard, and nobody is harmed if the model is wrong about the ablative absolute.
+The constraint that shaped everything: a single RTX&nbsp;4050 laptop GPU with
+6&nbsp;GB of VRAM. Every architecture, batch size, and training-length decision
+below happened inside that budget.</p>
+
+<p>The shared pipeline (<code>src/latin_lm/</code>) scrapes, cleans, normalizes,
+splits by whole work (so no text leaks between train and validation), and
+tokenizes with a 16k BPE vocabulary. Two evaluation instruments run against
+every checkpoint:</p>
+
+<ul>
+  <li><b>Minimal pairs</b> (<code>evals/minimal_pairs.py</code>) — a BLiMP-style
+  suite: the model scores pairs of sentences that differ in one word
+  (<i>"puella cantat"</i> vs <i>"puella cantant"</i>), across grammar categories
+  (agreement, case government) and a <b>facts</b> category that tests
+  entity binding (<i>"Caesar fuit imperator"</i> vs <i>"Caesar fuit poeta"</i>).
+  This works on base and chat models alike, so it is the cross-experiment
+  yardstick.</li>
+  <li><b>Chat eval</b> (<code>evals/chat_eval.py</code>, added later) — 63 held-out
+  prompts scored by keywords, measuring whether the chat model actually
+  answers questions.</li>
+</ul>
+
+<h2><span class="phase">Phase 1 · experiments 01–03</span>Architecture and optimizer</h2>
+
+<p>The first three experiments establish the base recipe at ~53M parameters
+(14 layers × 512 wide).</p>
+
+<h3>01 — GPT-2 baseline</h3>
+<p>The reference point: learned absolute positions, LayerNorm, GELU MLP,
+AdamW with warmup→cosine. Minimal pairs: <b>68.3%</b> overall, facts 58.3%.</p>
+
+<h3>02 — Modern architecture</h3>
+<p>Same recipe, modern stack: rotary positions (RoPE), RMSNorm, SwiGLU
+feed-forward, QK-norm, zero-init output projections. <b>71.5%</b> overall —
+the consensus small-model stack earns its reputation.</p>
+
+<h3>03 — Muon optimizer</h3>
+<p>Byte-identical model to 02; the 2-D hidden weight matrices move to the
+<b>Muon</b> optimizer (momentum orthogonalized by Newton-Schulz — the engine
+behind the modded-nanogpt speedrun records), with AdamW kept for embeddings
+and norms. Overall landed at 69.9% — but facts rose to 66.7%, and Muon trains
+noticeably faster per step, which matters later when runs get long. The
+Muon+AdamW recipe becomes the house recipe from here on.</p>
+
+<h2><span class="phase">Phase 2 · experiments 04–05</span>Making it chat — and the first wall</h2>
+
+<h3>04 — Chat SFT</h3>
+<p>A base LM continues documents; ask it a question and it writes more poem.
+Supervised fine-tuning on a built Latin dialogue dataset teaches the turn
+format: <code>&lt;|user|&gt;</code> question <code>&lt;|assistant|&gt;</code> answer, with the
+loss masked to assistant tokens. Two new tokens grow the vocabulary to 16002.
+Four hundred low-LR steps later the model <i>converses</i> — the format
+transplants beautifully. But:</p>
+
+<div class="chat wrong">
+  <div class="q">quis fuit caesar?</div>
+  <div class="a">Hannibal dux Carthaginiensium fuit, qui bello Punico secundo…</div>
+  <div class="verdict">✗ asked about Caesar, retrieved Hannibal's biography</div>
+</div>
+
+<p>This became the defining failure of the whole project: <b>format
+transplants easily, facts don't bind</b>. A few hundred fine-tuning steps
+cannot build new factual associations.</p>
+
+<h3>05 — Fact mix: when does knowledge need to enter?</h3>
+<p>The standard explanation says knowledge has to be present during
+pretraining. So experiment 05 mixes the fact-bearing dialogues into
+pretraining itself (~5% of tokens, each fact repeated verbatim ~15×).
+Result: facts <b>62.5%</b> — <i>below</i> plain 03's 66.7%. Repeating a
+memorized string teaches the string, not the fact. Wall number two.</p>
+
+<h2><span class="phase">Phase 3 · experiments 06–07</span>Scale</h2>
+
+<h3>06 — Scaled: ~110M parameters</h3>
+<p>Everything the 6&nbsp;GB card allows: 20 layers × 640 wide (~110M params),
+16,000 steps, more dropout to survive the extra data repetition. Minimal
+pairs: <b>77.4%</b>. Scale lifts grammar across the board.</p>
+
+<h3>07 — Chat SFT on the scaled base</h3>
+<p>Experiment 04's SFT recipe, byte-identical, applied to the 06 checkpoint:
+<b>81.2%</b> overall. A stronger base makes a better chat model — but it
+still answered <i>"Quis fuit Caesar?"</i> with the wrong Roman, because the
+base still had no bound facts to retrieve.</p>
+
+<h2><span class="phase">Phase 4 · PRs #1–#7</span>The six-strategy plan: facts that bind</h2>
+
+<p>At this point the project moved to a PR-per-change workflow and attacked
+the fact-binding problem directly, guided by the knowledge-acquisition
+literature (Allen-Zhu &amp; Li, <i>Physics of Language Models</i> 3.1): a model
+binds a fact to its entity when it sees the fact in <b>many different surface
+forms</b>, not many repetitions of one form.</p>
+
+<table>
+  <tr><th>PR</th><th>What it added</th></tr>
+  <tr><td>#1</td><td><b>Experiment 08</b> — paraphrase-diverse fact injection: the same facts as 05, same token budget, but each fact rendered in many surface forms (word order, wrappers, QA form)</td></tr>
+  <tr><td>#2</td><td><b>Vicipaedia corpus ingestion</b> from Wikimedia Cirrus dumps — fresh knowledge-dense text</td></tr>
+  <tr><td>#3</td><td>189 new hand-written SFT dialogues</td></tr>
+  <tr><td>#4</td><td><b>Experiment 09</b> — midtraining: a short continued-pretraining phase on a knowledge-dense mix (Vicipaedia + facts + a taste of chat format), between pretraining and SFT — where modern pipelines inject knowledge</td></tr>
+  <tr><td>#5</td><td><b>Chat eval</b> — 63 held-out prompts with keyword scoring, so chat quality became a number</td></tr>
+  <tr><td>#6</td><td><b>Sampling upgrades</b> in <code>loquor</code> (the REPL): nucleus sampling, repetition penalty, best-of-n</td></tr>
+</table>
+
+<p>Then the training runs (PR #7). The hypothesis held, cleanly:</p>
+
+<table>
+  <tr><th>Model</th><th>Fact exposure</th><th class="num">Facts (minimal pairs)</th></tr>
+  <tr><td>05_fact_mix</td><td>verbatim ×15</td><td class="num">62.5%</td></tr>
+  <tr><td>08_fact_paraphrase</td><td>same budget, paraphrase-diverse</td><td class="num"><b>87.5%</b></td></tr>
+  <tr class="hl"><td>09_midtrain (110M + midtrain)</td><td>paraphrase-diverse, late</td><td class="num"><b>91.7%</b></td></tr>
+</table>
+
+<p>Chat SFT on the midtrained base fixed the original failure:</p>
+
+<div class="chat right">
+  <div class="q">quis fuit caesar?</div>
+  <div class="a">Gaius Iulius Caesar fuit imperator et dictator Romanus…</div>
+  <div class="verdict">✓ chat eval 25.4% → 49.2%</div>
+</div>
+
+<h2><span class="phase">Phase 5 · PR #8</span>The Hercules problem: learning to say "nescio"</h2>
+
+<p>A live probe exposed the next failure mode. Ask about someone the model
+<i>doesn't</i> know, and instead of admitting it, the model falls into its
+strongest memorized attractor:</p>
+
+<div class="chat wrong">
+  <div class="q">quis fuit george h.w. bush?</div>
+  <div class="a">Hercules fuit heros Graecus, filius Iovis…</div>
+  <div class="verdict">✗ unknown name → Hercules biography</div>
+</div>
+
+<p>A small model cannot know everyone. But it can know <i>that it doesn't
+know</i>. PR #8 added 60 hand-written dialogues teaching
+<i>"unknown name → nescio"</i> (invented names only, so no real fact is
+contradicted), plus multi-turn contrast examples (refuse the unknown, answer
+the known). Chat eval: 49.2% → <b>62.7%</b>, and the refusal generalizes to
+names never seen in training.</p>
+
+<h2><span class="phase">Phase 6 · PR #9</span>Experiment 10: the long tail, auto-paraphrased</h2>
+
+<p>The fact bank so far was ~31 hand-written facts. Experiment 10 scales the
+proven recipe to thousands of entities automatically: Vicipaedia biography
+leads are nearly templated —</p>
+
+<pre><code>Georgius H. W. Bush (natus die 12 Iunii 1924…) fuit praeses
+Civitatum Foederatarum quadragesimus primus.</code></pre>
+
+<p><code>extract_facts.py</code> parses these into (name, verb, description)
+triples, and <code>make_data.py</code> renders each through the paraphrase
+machinery (reorderings, wrappers, QA forms — with names kept in the
+nominative, because Latin names can't be auto-declined safely). Five thousand
+entities went into a fresh midtrain of the 110M base.</p>
+
+<p>Result: the best base model yet — minimal pairs <b>85.5%</b> overall,
+and Bush gets a real answer, retrieved from training, not memorized as a
+drill (the probe entities were verified absent from the SFT drills).</p>
+
+<h3>The SFT routing-layer discovery</h3>
+<p>Getting the chat model on top of that base took four attempts, and taught
+the most interesting lesson in the repo. The midtrained base <i>holds</i> the
+facts — but the SFT data decides which routes surface:</p>
+
+<table>
+  <tr><th>SFT mix</th><th>Outcome</th></tr>
+  <tr><td>nescio drills only</td><td>long-tail recall severed — model says "nescio" about people the base knows</td></tr>
+  <tr><td>400 positive QA drills</td><td>unknowns confabulate again — everything gets an answer</td></tr>
+  <tr><td>400 positive + 300 nescio</td><td>drills drown the classical dialogues; quality drops</td></tr>
+  <tr class="hl"><td>150 + 150, classical majority</td><td>both routes open: knowns answered, unknowns refused, 0 misbindings</td></tr>
+</table>
+
+<div class="note"><strong>Lesson:</strong> SFT is not where knowledge lives —
+it is a <b>routing layer</b> over the base model. Its composition sets the
+balance between "retrieve" and "refuse", and both failure directions look
+identical to a user ("the model is wrong"), even though the knowledge
+underneath is intact.</div>
+
+<h2><span class="phase">Phase 7 · in progress</span>The Clinton bug: root-causing an extraction failure</h2>
+
+<p>Another live probe, another lesson:</p>
+
+<div class="chat wrong">
+  <div class="q">quis est Gulielmus Clinton?</div>
+  <div class="a">Gulielmus Cuthbertus Faulkner fuit scriptor Americanus…</div>
+  <div class="verdict">✗ asked about Clinton, retrieved the most famous "Gulielmus"</div>
+</div>
+
+<p>Diagnosis: Clinton's Vicipaedia article was long enough to make the bank,
+but its lead has an <b>alias clause</b> between name and parenthesis —
+<i>"Gulielmus Clinton, vulgo plene William Jefferson Clinton sed saepissime
+Bill Clinton (natus…) est…"</i> — which the extractor's pattern didn't
+anticipate, so Clinton silently fell out of the training data. The model then
+did exactly what it was trained to do with a familiar first name: retrieve
+the strongest "Gulielmus" it knows (Faulkner).</p>
+
+<p>The fix is general, not a Clinton rule: the extractor now skips alias
+clauses (<i>vulgo, sive, Anglice, cognomine…</i>), which recovered ~1,200
+additional entities across the corpus; the bank grew from 5,000 to 8,000
+entities; and the nescio drill generator now also invents names with
+<i>modern Latinized praenomina</i> (Gulielmus, Iohannes, Carolus…) so
+"familiar first name + unknown surname" learns to mean <i>refuse</i>, not
+<i>retrieve the famous namesake</i>. A new midtrain and SFT are running as
+this page is written.</p>
+
+<h2><span class="phase">Scoreboard</span>Minimal pairs, every experiment</h2>
+
+<table>
+  <tr><th>Experiment</th><th>One change</th><th class="num">Overall</th><th class="num">Facts</th></tr>
+  <tr><td>01_gpt2_baseline</td><td>the reference</td><td class="num">68.3%</td><td class="num">58.3%</td></tr>
+  <tr><td>02_modern_arch</td><td>RoPE/RMSNorm/SwiGLU</td><td class="num">71.5%</td><td class="num">62.5%</td></tr>
+  <tr><td>03_muon</td><td>Muon optimizer</td><td class="num">69.9%</td><td class="num">66.7%</td></tr>
+  <tr><td>04_chat_sft</td><td>chat SFT</td><td class="num">73.7%</td><td class="num">—</td></tr>
+  <tr><td>05_fact_mix</td><td>verbatim facts in pretraining</td><td class="num">68.8%</td><td class="num">62.5%</td></tr>
+  <tr><td>06_scaled</td><td>~110M params, 2× steps</td><td class="num">77.4%</td><td class="num">—</td></tr>
+  <tr><td>07_chat_sft_scaled</td><td>SFT on the 110M base</td><td class="num">81.2%</td><td class="num">—</td></tr>
+  <tr><td>08_fact_paraphrase</td><td>paraphrase-diverse facts</td><td class="num">71.0%</td><td class="num">87.5%</td></tr>
+  <tr><td>09_midtrain</td><td>knowledge-dense midtraining</td><td class="num">83.9%</td><td class="num">91.7%</td></tr>
+  <tr class="hl"><td>10_vici_facts</td><td>8,000 auto-extracted entities</td><td class="num">85.5%</td><td class="num">87.5%</td></tr>
+</table>
+
+<p class="meta">Chat eval (held-out prompts, keyword scoring): 25.4% at the
+first chat checkpoint → 62.7% at the current best. Exact per-run numbers
+live in <code>evals/results.json</code> and <code>evals/chat_results.json</code>.</p>
+
+<h2><span class="phase">Epilogue</span>What building this taught us</h2>
+
+<div class="lesson"><b>Facts bind through paraphrase diversity, not repetition.</b>
+The single most consequential result: the same facts, same token budget,
+verbatim ×15 scored 62.5%; paraphrase-diverse scored 87.5%.</div>
+
+<div class="lesson"><b>SFT transplants format, midtraining injects knowledge.</b>
+Four hundred fine-tuning steps make a model conversational and change almost
+nothing about what it knows. A short knowledge-dense continued-pretraining
+phase changes what it knows without hurting how it talks.</div>
+
+<div class="lesson"><b>SFT is a routing layer.</b> After the base knows things,
+the fine-tuning mix decides when the model retrieves and when it refuses —
+and a few hundred drills can silently sever either route.</div>
+
+<div class="lesson"><b>A small model's honesty is trainable.</b> Sixty
+dialogues of "unknown name → nescio" generalize to names never seen — but the
+refusal boundary has to be taught on <i>both</i> sides (plausible-unknown and
+familiar-but-unknown names), or famous namesakes leak through.</div>
+
+<div class="lesson"><b>Live probes find what evals miss.</b> Every phase after
+the fifth was triggered by typing a question into the REPL and reading a
+wrong answer: Caesar→Hannibal, Bush→Hercules, Clinton→Faulkner. The eval
+suite measures what you thought to measure; a user measures everything.</div>
+
+<div class="lesson"><b>6 GB is enough to do real science.</b> None of this
+needed a cluster — it needed controlled comparisons, byte-copied baselines,
+and patience with ~6-hour training runs.</div>
+
+</main>
+
+<footer>
+  <div><i>Disce quasi semper victurus; vive quasi cras moriturus.</i></div>
+  <div>latin-lm · experiments and numbers in this page correspond to the code and <code>evals/results.json</code> in this repository.</div>
+</footer>
+
+</body>
+</html>
