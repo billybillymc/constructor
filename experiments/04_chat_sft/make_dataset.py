@@ -276,7 +276,11 @@ def vici_qa_drills(rng: random.Random, n: int = 150) -> list[Dialogue]:
 # --------------------------------------------------------------------------- #
 
 _LATIN_PRAE = ["Marcus", "Gaius", "Titus", "Lucius", "Quintus", "Publius",
-               "Sextus", "Aulus", "Decimus", "Spurius"]
+               "Sextus", "Aulus", "Decimus", "Spurius",
+               # modern Latinized praenomina: familiar first name + unknown
+               # surname must also refuse, not retrieve a famous namesake
+               "Gulielmus", "Iohannes", "Carolus", "Georgius", "Henricus",
+               "Fridericus", "Iacobus", "Robertus", "Eduardus", "Richardus"]
 _LATIN_SYL1 = ["Vul", "Ner", "Bal", "Cur", "Dol", "Fen", "Gal", "Hor", "Lab",
                "Mur", "Nas", "Pet", "Ruf", "Sal", "Tur", "Vet"]
 _LATIN_SYL2 = ["tor", "mur", "nid", "pex", "ric", "sul", "tin", "vol", "lac",

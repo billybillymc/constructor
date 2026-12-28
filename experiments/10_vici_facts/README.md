@@ -96,3 +96,37 @@ rough edges: English-orthography names ("george h.w. bush") confabulate,
 "Quid est Estonia?"-style thing-questions misbind, "Georgius W. Bush est
 politicus Chiliae" (right template, wrong country — a binding error at
 the 110M scale).
+
+## Results (vf_v2: alias-clause fix + 8,000 entities)
+
+Driven by a live probe: "quis est Gulielmus Clinton?" -> Faulkner. Two
+root causes, two general fixes: (1) the extractor silently dropped any
+lead with an alias clause between name and parenthesis ("Gulielmus
+Clinton, vulgo plene William Jefferson Clinton sed saepissime Bill
+Clinton (natus...) est..."); skipping alias clauses (vulgo/sive/Anglice/
+cognomine/...) recovered ~1,200 candidates, and the bank grew 5,000 ->
+8,000 entities (facts_auto share 25% -> 28%, ~7.7 passes). (2) the
+nescio drill generator never produced modern Latinized praenomina, so
+"familiar first name + unknown surname" retrieved the famous namesake;
+it now invents Gulielmus/Iohannes/Carolus/... + unknown surnames.
+
+**Midtrain (vf_v2, 3000 steps):** minimal pairs overall 83.3%, facts
+87.5% (vf_v1: 85.5/87.5 - obj_case noise accounts for the overall dip).
+Base-model probes: Clinton retrieves his exact bank fact ("gubernator
+Arcansiae... quadragesimus secundus Praeses") but only ~1/3 of draws;
+Estonia correct ~1/3; English-spelled "george h.w. bush" still 0/3.
+
+**SFT (sft_from_vf2_v1, 150/150 drills):** chat eval 52.5% (= vf_v4),
+2 misbindings. The namesake bug is fixed - Clinton never retrieves
+Faulkner again. But weak bindings route to nescio under SFT ("quis est
+Gulielmus Clinton?" -> nescio 4/4), and canonical-form prompts surface a
+template attractor (an Italian-politician continuation). Multi-seed
+probing (4 seeds per prompt) is now the standard: single draws overstate
+both passes and failures - vf_v4's "Bush correct" probe was a lucky draw
+(0/4 on reprobe).
+
+**Where this leaves the fact pipeline:** bank breadth is no longer the
+bottleneck; per-entity binding strength is (~54 exposures/entity is
+marginal at 110M). The candidate next levers: fewer entities x more
+exposures, cross-tense QA (est-facts asked with "fuit" fail), and
+alias surfaces (English spellings) in the paraphrase set.

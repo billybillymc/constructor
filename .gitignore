@@ -7,3 +7,6 @@ __pycache__/
 # Large local artifacts (not tracked in git)
 data/
 runs/
+
+# transient console logs from background training/eval launches
+*_log.txt
