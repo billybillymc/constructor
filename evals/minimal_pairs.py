@@ -226,9 +226,16 @@ def main(argv: list[str] | None = None) -> int:
             row += (f"{value:12.1%}" if value is not None else " " * 12)
         print(row)
 
-    (EVALS_DIR / "results.json").write_text(
-        json.dumps(results, indent=1), encoding="utf-8")
-    print(f"\nwrote {EVALS_DIR / 'results.json'}")
+    # Merge into the existing file so scoring one checkpoint with --ckpt
+    # does not discard every other experiment's results.
+    results_path = EVALS_DIR / "results.json"
+    merged = []
+    if results_path.exists():
+        merged = json.loads(results_path.read_text(encoding="utf-8"))
+    new_keys = {r["checkpoint"] for r in results}
+    merged = [r for r in merged if r["checkpoint"] not in new_keys] + results
+    results_path.write_text(json.dumps(merged, indent=1), encoding="utf-8")
+    print(f"\nwrote {results_path}")
     return 0
 
 
