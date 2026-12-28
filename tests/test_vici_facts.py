@@ -65,3 +65,15 @@ def test_names_never_get_sentence_period():
     assert fact is not None
     assert fact["name"] == "Estonia"
     assert "." not in fact["name"]
+
+
+def test_alias_clause_between_name_and_paren():
+    fact = extract_lead(
+        "Gulielmus Clinton",
+        "Gulielmus Clinton, vulgo plene William Jefferson Clinton sed "
+        "saepissime Bill Clinton (natus die 19 Augusti 1946) est vir "
+        "publicus, gubernator Arcansiae. Cetera sequuntur.")
+    assert fact is not None
+    assert fact["name"] == "Gulielmus Clinton"
+    assert fact["kind"] == "person"
+    assert fact["desc"].startswith("vir publicus")

@@ -77,6 +77,16 @@ def extract_lead(title: str, body: str) -> dict | None:
         pos = nm.end()
         paren = ""
         after = rest[pos:]
+        # skip an alias clause between name and paren/verb:
+        # "Gulielmus Clinton, vulgo plene William Jefferson Clinton sed
+        # saepissime Bill Clinton (natus ...) est ..."
+        am = re.match(
+            r",\s*(?:vulgo|sive|seu|vel|etiam|plene|saepe|saepissime|Anglice|"
+            r"Latine|Graece|Francogallice|Theodisce|Hispanice|Italiane|"
+            r"cognomine|natione)\b[^(.;]*",
+            after)
+        if am:
+            after = after[am.end():]
         stripped = after.lstrip()
         if stripped.startswith("("):
             off = len(after) - len(stripped)
