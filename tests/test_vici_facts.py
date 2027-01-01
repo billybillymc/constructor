@@ -77,3 +77,44 @@ def test_alias_clause_between_name_and_paren():
     assert fact["name"] == "Gulielmus Clinton"
     assert fact["kind"] == "person"
     assert fact["desc"].startswith("vir publicus")
+
+
+def test_alias_capture_and_alias_qa():
+    fact = extract_lead(
+        "Gulielmus Clinton",
+        "Gulielmus Clinton, vulgo plene William Jefferson Clinton sed "
+        "saepissime Bill Clinton (natus die 19 Augusti 1946) est vir "
+        "publicus, gubernator Arcansiae. Cetera sequuntur.")
+    assert fact["aliases"] == ["William Jefferson Clinton", "Bill Clinton"]
+    surfaces, qa = make_surfaces("Gulielmus Clinton", fact)
+    questions = [q for q, _ in qa]
+    assert "Quis est Bill Clinton?" in questions
+    # cross-tense: an est-fact must also answer a fuit-question
+    assert "Quis fuit Gulielmus Clinton?" in questions
+    # every alias question maps to the canonical-name answer
+    assert all(a.startswith("Gulielmus Clinton est") for _, a in qa)
+    assert any(s == "Gulielmus Clinton etiam Bill Clinton appellatur."
+               for s in surfaces)
+
+
+def test_commaless_vel_alias_chain():
+    fact = extract_lead(
+        "Lettonia",
+        "Lettonia vel Lettia vel Latvia (Lettonice Latvija) est terra in "
+        "litore orientali maris Baltici sita. Cetera sequuntur.")
+    assert fact is not None
+    assert fact["kind"] == "thing"
+    assert fact["aliases"] == ["Lettia", "Latvia"]
+    _, qa = make_surfaces("Lettonia", fact)
+    assert "Quid est Latvia?" in [q for q, _ in qa]
+
+
+def test_lowercase_epithet_after_name():
+    fact = extract_lead(
+        "Baracus Obama",
+        "Baracus Husseinus Obama minor, vulgo plene Barack Hussein Obama II "
+        "(natus die 4 Augusti 1961) est causidicus et politicus Americanus. "
+        "Cetera sequuntur.")
+    assert fact is not None
+    assert fact["name"] == "Baracus Husseinus Obama"
+    assert fact["aliases"] == ["Barack Hussein Obama II"]

@@ -36,6 +36,7 @@ _BAD_DESC = re.compile(r"[:;=|]|Res apud|Vicidata|\d{4}.*\d{4}.*\d{4}")
 _THING_HEADS = (
     "urbs", "oppidum", "flumen", "mons", "insula", "lacus", "regio",
     "provincia", "civitas", "vicus", "lingua", "liber", "carmen", "opus",
+    "terra", "res", "regnum", "imperium", "gens", "populus", "mare",
 )
 
 # a Name: 1-6 capitalized words or initials ("W."), possibly 'de', 'van', etc.
@@ -77,15 +78,26 @@ def extract_lead(title: str, body: str) -> dict | None:
         pos = nm.end()
         paren = ""
         after = rest[pos:]
-        # skip an alias clause between name and paren/verb:
-        # "Gulielmus Clinton, vulgo plene William Jefferson Clinton sed
-        # saepissime Bill Clinton (natus ...) est ..."
+        # skip a lowercase epithet that ends a name ("Baracus Obama minor")
+        em = re.match(r"\s+(?:minor|maior|senior|iunior)\b", after)
+        if em:
+            after = after[em.end():]
+        # skip an alias clause between name and paren/verb — with a comma
+        # ("Gulielmus Clinton, vulgo plene William Jefferson Clinton sed
+        # saepissime Bill Clinton (natus ...) est ...") or without one
+        # ("Lettonia vel Lettia vel Latvia (Lettonice Latvija) est ...").
+        # Consumption stops before a paren or the copula so comma-less
+        # paren-free leads keep their verb. The clause is kept: the alias
+        # names inside it are exactly the alternate spellings users type.
+        aliases: list[str] = []
         am = re.match(
-            r",\s*(?:vulgo|sive|seu|vel|etiam|plene|saepe|saepissime|Anglice|"
+            r",?\s*(?:vulgo|sive|seu|vel|etiam|plene|saepe|saepissime|Anglice|"
             r"Latine|Graece|Francogallice|Theodisce|Hispanice|Italiane|"
-            r"cognomine|natione)\b[^(.;]*",
+            r"cognomine|natione)\b"
+            r"(?:(?!\best\b|\bfuit\b|\berat\b)[^(.;])*",
             after)
         if am:
+            aliases = _aliases_from_clause(am.group(0), title, name)
             after = after[am.end():]
         stripped = after.lstrip()
         if stripped.startswith("("):
@@ -115,9 +127,34 @@ def extract_lead(title: str, body: str) -> dict | None:
         is_thing = desc.split()[0] in _THING_HEADS
         if not (is_person or is_thing):
             return None
-        return {"name": name, "verb": verb, "desc": desc,
+        return {"name": name, "verb": verb, "desc": desc, "aliases": aliases,
                 "kind": "person" if is_person else "thing"}
     return None
+
+
+# capitalized language adverbs that introduce aliases but are not names
+_ALIAS_KEYWORDS = {"Anglice", "Latine", "Graece", "Francogallice",
+                   "Theodisce", "Hispanice", "Italiane"}
+
+
+def _aliases_from_clause(clause: str, title: str, name: str) -> list[str]:
+    """Alternate names inside an alias clause ("vel Lettia vel Latvia",
+    "vulgo plene Barack Hussein Obama II"). These are the spellings users
+    actually type, so they become extra surfaces and QA subjects."""
+    out = []
+    for m in re.finditer(_NAME_RE, clause):
+        toks = m.group(0).split()
+        while toks and toks[0] in _ALIAS_KEYWORDS:
+            toks.pop(0)
+        if not toks:
+            continue
+        alias = " ".join(toks)
+        if len(toks) == 1 and len(toks[0]) < 4:
+            continue  # stray initials / numerals
+        if alias in (title, name) or alias in out:
+            continue
+        out.append(alias)
+    return out[:3]
 
 
 _WRAPPERS = (
@@ -139,11 +176,24 @@ def make_surfaces(title: str, fact: dict) -> tuple[list[str], list[tuple[str, st
     else:
         surfaces.append(f"Omnes sciunt quod {s_medial}")
     surfaces += [w.format(s=s_medial) for w in _WRAPPERS]
+    aliases = fact.get("aliases") or []
+    for alias in aliases:
+        # bind the alternate spelling directly, and link it to the
+        # canonical name ("appellatur" is gender- and number-neutral here
+        # because the alias stays in the nominative slot)
+        surfaces.append(f"{alias} {verb} {desc}.")
+        surfaces.append(f"{title} etiam {alias} appellatur.")
     q_verb = "est" if verb == "est" else "fuit"
+    q_word = "Quis" if fact["kind"] == "person" else "Quid"
+    questions = [f"{q_word} {q_verb} {title}?",
+                 f"Dic mihi: {q_word.lower()} {q_verb} {title}?"]
     if fact["kind"] == "person":
-        questions = [f"Quis {q_verb} {title}?", f"Dic mihi: quis {q_verb} {title}?"]
-    else:
-        questions = [f"Quid {q_verb} {title}?", f"Dic mihi: quid {q_verb} {title}?"]
+        # cross-tense: facts stored with "est" fail when asked with "fuit"
+        # (and vice versa); both tenses map to the same canonical answer
+        alt = "fuit" if q_verb == "est" else "est"
+        questions.append(f"{q_word} {alt} {title}?")
+    for alias in aliases:
+        questions.append(f"{q_word} {q_verb} {alias}?")
     answer = s_medial
     qa = [(q, answer) for q in questions]
     return surfaces, qa
@@ -174,7 +224,7 @@ def extract_all(corpus_path: Path, top: int) -> list[dict]:
 
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--top", type=int, default=5000)
+    ap.add_argument("--top", type=int, default=8000)
     ap.add_argument("--sample", type=int, default=0,
                     help="print this many sample records and exit")
     args = ap.parse_args()
