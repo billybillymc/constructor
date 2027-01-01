@@ -141,5 +141,18 @@
    "facts": 0.875,
    "overall": 0.8333333333333334
   }
+ },
+ {
+  "checkpoint": "runs\\10_vici_facts\\vf_v3\\ckpt_last.pt",
+  "experiment": "10_vici_facts",
+  "accuracy": {
+   "sv_number": 0.8666666666666667,
+   "sv_person": 0.8125,
+   "adj_gender": 0.75,
+   "prep_case": 1.0,
+   "obj_case": 0.65,
+   "facts": 0.8333333333333334,
+   "overall": 0.8333333333333334
+  }
  }
 ]

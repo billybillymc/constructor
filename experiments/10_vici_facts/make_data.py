@@ -35,7 +35,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 SEED = 1457
 TARGET_TOKENS = 52_000_000
-FRACTIONS = {"vicipaedia": 0.42, "corpus": 0.20, "facts_auto": 0.28,
+FRACTIONS = {"vicipaedia": 0.40, "corpus": 0.20, "facts_auto": 0.30,
              "facts_hand": 0.05, "chat": 0.05}
 VICI_VAL_TOKENS = 1_500_000
 

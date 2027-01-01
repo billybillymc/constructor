@@ -130,3 +130,37 @@ bottleneck; per-entity binding strength is (~54 exposures/entity is
 marginal at 110M). The candidate next levers: fewer entities x more
 exposures, cross-tense QA (est-facts asked with "fuit" fail), and
 alias surfaces (English spellings) in the paraphrase set.
+
+## Results (vf_v3: aliases, cross-tense QA, expanded thing-heads)
+
+Driven by live probes: "quid est latvia?" / "quis est Donald Trump?" ->
+confabulated near-miss biographies. Extractor fixes: lowercase epithets
+("Baracus Obama minor"), comma-less alias chains ("Lettonia vel Lettia
+vel Latvia"), thing-heads + terra/res/regnum/... Alias clauses are now
+captured, not discarded: 2,065 entities carry 2,635 alternate spellings,
+each emitted as direct statement + "X etiam Y appellatur" + QA subject;
+persons also get cross-tense QA. QA pairs 16,000 -> 23,749; facts_auto
+share 28% -> 30% (~6.8 passes).
+
+**Scorecard (4-seed probes on sft_from_vf3_v1):**
+
+* **"Quis est Gulielmus Clinton?" is fixed** - 3/4 seeds retrieve the
+  bank fact near-verbatim (gubernator Arcansiae, quadragesimus secundus
+  Praeses; year digits drift 1993->1994/96/97). Cross-tense "fuit" gets
+  1/4 correct + 3/4 honest nescio. The original bug (Faulkner) is gone.
+* Refusals stay perfect (8/8); Caesar/Metamorphoses/salve stable.
+* **Aliases did not bind in one midtrain**: "Bill Clinton" 0/4 (and
+  "Latvia" pulls the *Latina* attractor - one edit distance from the
+  most frequent word in the corpus). "Quid est Lettonia/Estonia?" still
+  confabulate: thing-facts bind far worse than person-facts throughout.
+* Obama 1/4 near-exact; Bush regressed to a CDU-template attractor.
+* Base val 3.551 (best yet); minimal pairs 83.3/83.3 (noise-flat);
+  chat eval 45.8% (vf_v2-based: 52.5%) - the fact-heavier mix cost
+  classical-eval points.
+
+**Reading:** canonical-title person binding now works at this scale; the
+failure surface has narrowed to (1) alias spellings, (2) thing-facts,
+(3) classical-eval regression. All three point the same way: 8,000
+entities x ~6.8 passes spreads exposure too thin - the next experiment
+should cut the bank (or split: full exposure for the top 2,000,
+canonical-only for the rest) rather than widen it again.

@@ -10,3 +10,4 @@ runs/
 
 # transient console logs from background training/eval launches
 *_log.txt
+*_err.txt
