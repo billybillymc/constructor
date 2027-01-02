@@ -175,6 +175,41 @@
   "judge_model": null
  },
  {
+  "checkpoint": "runs\\07_chat_sft_scaled\\sft_from_vf4_v1\\ckpt_best.pt",
+  "experiment": "07_chat_sft_scaled",
+  "run": "sft_from_vf4_v1",
+  "sampling": {
+   "tokens": 120,
+   "temperature": 0.6,
+   "top_k": 50,
+   "top_p": 0.95,
+   "rep_penalty": 1.1,
+   "best_of": 1,
+   "seed": 1457
+  },
+  "keyword": {
+   "overall": 0.5084745762711864,
+   "n_scored": 59,
+   "reject_hits": 1,
+   "by_category": {
+    "arithmetic": 0.2,
+    "composition": 0.0,
+    "definition": 0.2,
+    "fact_geo": 0.5,
+    "fact_myth": 0.3333333333333333,
+    "fact_person": 0.5454545454545454,
+    "grammar_decl": 0.8333333333333334,
+    "grammar_explain": 0.25,
+    "greeting": 1.0,
+    "honesty": 0.4,
+    "identity": 1.0,
+    "proverb": 0.3333333333333333
+   }
+  },
+  "judge": null,
+  "judge_model": null
+ },
+ {
   "checkpoint": "runs\\07_chat_sft_scaled\\sft_from_vf_v1\\ckpt_best.pt",
   "experiment": "07_chat_sft_scaled",
   "run": "sft_from_vf_v1",

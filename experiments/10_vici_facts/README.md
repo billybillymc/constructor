@@ -164,3 +164,42 @@ failure surface has narrowed to (1) alias spellings, (2) thing-facts,
 entities x ~6.8 passes spreads exposure too thin - the next experiment
 should cut the bank (or split: full exposure for the top 2,000,
 canonical-only for the rest) rather than widen it again.
+
+## Results (vf_v4: tiered bank — concentrate exposure on top entities)
+
+The v3 "spread too thin" hypothesis, tested. The bank keeps all 8,000
+entities but tiers the surfaces: the top 2,000 by article length, plus
+every entity with captured aliases (1,503 more — Vicipaedia listing
+alternate names is itself a fame signal), keep the full set (wrappers,
+aliases, cross-tense QA); the other 4,497 drop to canonical-only
+(medial statement + reorder + one QA). Tokens/pass 2.30M -> 1.56M, so
+~10.0 passes at the same 30% fraction (was ~6.8).
+
+**Base:** val 3.536 @ 2500 (best yet; v3 3.551). Minimal pairs
+82.3/83.3 (noise-flat vs v3 83.3/83.3).
+
+**Scorecard (4-seed probes on sft_from_vf4_v1):**
+
+* **Person binding is now broadly solid.** Clinton est 3/4 (4th seed
+  nescio; years now consistently "1994-2001" — one-digit drift from
+  1993). **"Quis est Bill Clinton?" 3/4** — the alias bound (v3: 0/4).
+  Obama core fact 4/4 (run-on tails, end-year drifts). G. H. W. Bush
+  4/4 clean (v3: 0/4 templates). Humius 4/4 near-verbatim (v3: 2/4).
+* Refusals perfect 8/8; Caesar/Metamorphoses/salve stable 4/4.
+* **Thing-facts still 0/12** (latvia/Latvia/Lettonia/Estonia).
+  Lettonia now gives the *same wrong* fact on all 4 seeds (a Caribbean
+  "terra" description) — a stable misbinding rather than noise, i.e.
+  things do bind, but to the wrong row. Latvia still pulls the
+  Latina/urbs attractors.
+* Trump still confabulates (not in the ingested corpus; nescio is the
+  ceiling and the router doesn't choose it).
+* Chat eval **50.8%** (v3: 45.8%; v2: 52.5%) — most of the classical
+  regression recovered; best remains sft_from_mid_v2 at 62.7%.
+
+**Reading:** exposure concentration worked exactly where it was
+applied — every full-tier *person* probe improved, none regressed.
+The remaining failure surface is thing-facts (a representation issue,
+not an exposure issue: stable wrong bindings at 10 passes) and the
+lowercase/English-spelling long tail. Next levers: investigate how
+thing QA answers collide (many share "terra/urbs in ..." templates),
+and SFT-side routing for famous-but-absent names (Trump).
