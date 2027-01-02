@@ -164,8 +164,16 @@ _WRAPPERS = (
 )
 
 
-def make_surfaces(title: str, fact: dict) -> tuple[list[str], list[tuple[str, str]]]:
-    """Plain-text surfaces and chat-format QA pairs for one entity."""
+def make_surfaces(title: str, fact: dict,
+                  tier: str = "full") -> tuple[list[str], list[tuple[str, str]]]:
+    """Plain-text surfaces and chat-format QA pairs for one entity.
+
+    tier="full": the whole exposure set (paraphrase wrappers, aliases,
+    cross-tense QA). tier="lite": canonical statement + one reorder + one
+    QA pair only — coverage without spending the token budget that full
+    binding needs (exp 05 showed low-diversity exposure doesn't bind
+    anyway, so the extra surfaces were wasted on tail entities).
+    """
     name, verb, desc = fact["name"], fact["verb"], fact["desc"]
     s_medial = f"{name} {verb} {desc}."
     surfaces = [s_medial]
@@ -175,6 +183,10 @@ def make_surfaces(title: str, fact: dict) -> tuple[list[str], list[tuple[str, st
         surfaces.append(f"{name} {desc} {verb}.")
     else:
         surfaces.append(f"Omnes sciunt quod {s_medial}")
+    if tier == "lite":
+        q_verb = "est" if verb == "est" else "fuit"
+        q_word = "Quis" if fact["kind"] == "person" else "Quid"
+        return surfaces, [(f"{q_word} {q_verb} {title}?", s_medial)]
     surfaces += [w.format(s=s_medial) for w in _WRAPPERS]
     aliases = fact.get("aliases") or []
     for alias in aliases:
@@ -199,7 +211,12 @@ def make_surfaces(title: str, fact: dict) -> tuple[list[str], list[tuple[str, st
     return surfaces, qa
 
 
-def extract_all(corpus_path: Path, top: int) -> list[dict]:
+def extract_all(corpus_path: Path, top: int, full_top: int = 0) -> list[dict]:
+    """full_top > 0 enables tiered exposure: the top full_top entities by
+    article length, plus every entity with captured aliases (Vicipaedia
+    listing vulgar/alternate names is itself a fame signal, and alias
+    surfaces only help if they are trained), get the full surface set;
+    the rest get canonical-only lite surfaces."""
     records = []
     with corpus_path.open(encoding="utf-8") as f:
         for line in f:
@@ -215,24 +232,40 @@ def extract_all(corpus_path: Path, top: int) -> list[dict]:
             fact = extract_lead(title, body)
             if fact is None:
                 continue
-            surfaces, qa = make_surfaces(title, fact)
             records.append({"title": title, **fact, "n_chars": len(r["text"]),
-                            "surfaces": surfaces, "qa": qa})
+                            "_body_len": len(r["text"])})
     records.sort(key=lambda r: -r["n_chars"])
-    return records[:top]
+    records = records[:top]
+    for rank, rec in enumerate(records):
+        tier = "full"
+        if full_top and rank >= full_top and not rec.get("aliases"):
+            tier = "lite"
+        surfaces, qa = make_surfaces(rec["title"], rec, tier)
+        rec.pop("_body_len")
+        rec["tier"] = tier
+        rec["surfaces"] = surfaces
+        rec["qa"] = qa
+    return records
 
 
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--top", type=int, default=8000)
+    ap.add_argument("--full-top", type=int, default=2000,
+                    help="entities ranked above this (or having aliases) get "
+                         "the full surface set; the rest canonical-only. "
+                         "0 = full surfaces for everyone (pre-v4 behavior)")
     ap.add_argument("--sample", type=int, default=0,
                     help="print this many sample records and exit")
     args = ap.parse_args()
 
-    records = extract_all(ROOT / "data" / "corpus" / "vicipaedia.jsonl", args.top)
+    records = extract_all(ROOT / "data" / "corpus" / "vicipaedia.jsonl",
+                          args.top, args.full_top)
     n_person = sum(1 for r in records if r["kind"] == "person")
+    n_full = sum(1 for r in records if r["tier"] == "full")
     print(f"{len(records)} entities kept ({n_person} persons, "
-          f"{len(records) - n_person} things)")
+          f"{len(records) - n_person} things; "
+          f"{n_full} full tier, {len(records) - n_full} lite)")
     if args.sample:
         for r in records[:args.sample]:
             print(f"--- {r['title']} [{r['kind']}, {r['n_chars']} chars]")
