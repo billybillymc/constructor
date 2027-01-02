@@ -118,3 +118,15 @@ def test_lowercase_epithet_after_name():
     assert fact is not None
     assert fact["name"] == "Baracus Husseinus Obama"
     assert fact["aliases"] == ["Barack Hussein Obama II"]
+
+
+def test_lite_tier_canonical_only():
+    fact = extract_lead("Roma", "Roma est urbs in Latio ad Tiberim sita.")
+    assert fact is not None
+    surfaces, qa = make_surfaces("Roma", fact, tier="lite")
+    # two statement surfaces (medial + reorder), one canonical QA pair
+    assert len(surfaces) == 2
+    assert surfaces[0] == "Roma est urbs in Latio ad Tiberim sita."
+    assert qa == [("Quid est Roma?", "Roma est urbs in Latio ad Tiberim sita.")]
+    # no wrappers in lite
+    assert not any("Notum est" in s or "tradunt" in s for s in surfaces)
